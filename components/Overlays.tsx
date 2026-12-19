@@ -1,0 +1,230 @@
+"use client";
+
+// The three pop-ups from the original site (recipe, meal picker, replace confirmation) and the toast.
+import Image from "next/image";
+import { useEffect, useState } from "react";
+import { recipeById, defaultSlotFor, SLOT_LABEL, slotRecipes } from "@/lib/data";
+import { DOW_NAMES, fmtDayLabel, isoOf, MONTH_NAMES, parseIso } from "@/lib/dates";
+import { fmtQty } from "@/lib/grocery";
+import { useApp } from "./AppState";
+
+export function Overlays() {
+  const { overlay, closeOverlays } = useApp();
+
+  // Escape closes any open pop-up.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeOverlays();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [closeOverlays]);
+
+  if (!overlay) return null;
+  if (overlay.kind === "recipe") return <RecipeModal key={overlay.recipeId} recipeId={overlay.recipeId} />;
+  if (overlay.kind === "slotPicker") return <SlotPicker iso={overlay.iso} slot={overlay.slot} />;
+  if (overlay.kind === "dayPicker") return <DayPicker recipeId={overlay.recipeId} servings={overlay.servings} />;
+  return <ConfirmReplace />;
+}
+
+/** Dark backdrop; clicking it (but not the sheet inside) closes the pop-up. */
+function Backdrop({ labelledBy, children }: { labelledBy: string; children: React.ReactNode }) {
+  const { closeOverlays } = useApp();
+  return (
+    <div
+      className="overlay open"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={labelledBy}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) closeOverlays();
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function CloseX() {
+  const { closeOverlays } = useApp();
+  return (
+    <button className="close-x" aria-label="Close" onClick={closeOverlays} autoFocus>
+      ✕
+    </button>
+  );
+}
+
+function RecipeModal({ recipeId }: { recipeId: string }) {
+  const { setOverlay } = useApp();
+  const r = recipeById(recipeId)!;
+  const [servings, setServings] = useState(r.servings);
+  const scale = servings / r.servings;
+
+  return (
+    <Backdrop labelledBy="modalTitle">
+      <div className="sheet" id="recipeSheet">
+        <CloseX />
+        {r.img && <Image className="hero" src={r.img} alt={r.alt || r.title} sizes="(max-width: 640px) 100vw, 600px" />}
+        <h2 id="modalTitle">{r.title}</h2>
+        <div className="tags">
+          <span className="tag">{r.collection}</span>
+          <span className="tag">{r.cuisine}</span>
+          {r.healthy && <span className="tag">Healthy</span>}
+        </div>
+        <p style={{ color: "var(--muted)" }}>{r.description}</p>
+        <div className="meta">
+          <span>⏱ {r.minutes} min</span>
+          <span>⏱ Base recipe serves {r.servings}</span>
+        </div>
+        {r.incomplete && r.incompleteNote && (
+          <div className="warn">
+            <b>{r.incompleteNote.heading}</b> {r.incompleteNote.detail}
+          </div>
+        )}
+        <h3>Ingredients</h3>
+        <div className="stepper" style={{ marginBottom: 10 }}>
+          <button aria-label="Fewer servings" onClick={() => servings > 1 && setServings(servings - 1)}>
+            −
+          </button>
+          <span>Serves {servings}</span>
+          <button aria-label="More servings" onClick={() => servings < 12 && setServings(servings + 1)}>
+            +
+          </button>
+        </div>
+        <ul>
+          {r.ingredients.map((i) => (
+            <li key={i.name}>
+              {i.name}:{" "}
+              <b>
+                {fmtQty(i.qty * scale)}
+                {i.unit ? " " + i.unit : ""}
+              </b>
+            </li>
+          ))}
+        </ul>
+        <h3>Method</h3>
+        <ol>
+          {r.steps.map((s, idx) => (
+            <li key={idx}>{s}</li>
+          ))}
+        </ol>
+        <p style={{ color: "var(--muted)", fontSize: ".88rem", marginTop: 18 }}>{r.source}</p>
+        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+          <button className="btn primary" onClick={() => setOverlay({ kind: "dayPicker", recipeId: r.id, servings })}>
+            Add to meal calendar
+          </button>
+        </div>
+      </div>
+    </Backdrop>
+  );
+}
+
+/** From the calendar: pick a recipe for one slot on one day. */
+function SlotPicker({ iso, slot }: { iso: string; slot: "breakfast" | "main" | "salad" }) {
+  const { plan, chooseMeal } = useApp();
+  const existing = plan[iso]?.[slot];
+  const list = slotRecipes(slot);
+  return (
+    <Backdrop labelledBy="pickTitle">
+      <div className="sheet">
+        <CloseX />
+        <h2 id="pickTitle">{SLOT_LABEL[slot] + ": " + fmtDayLabel(parseIso(iso))}</h2>
+        <p style={{ color: "var(--muted)", margin: 0 }}>
+          {existing
+            ? "This slot already has “" + recipeById(existing.recipe)!.title + "”. Picking a different recipe will ask before replacing it."
+            : "Pick a recipe for the " + SLOT_LABEL[slot].toLowerCase() + " slot:"}
+        </p>
+        <div className="pick-list">
+          {list.map((r) => (
+            <button key={r.id} className="pick" onClick={() => chooseMeal(iso, slot, r.id, r.servings)}>
+              <span>
+                <b>{r.title}</b>
+                {r.incomplete && (
+                  <>
+                    {" "}
+                    <span className="tag">Incomplete</span>
+                  </>
+                )}
+                <br />
+                <span>{r.collection + " · " + r.cuisine}</span>
+              </span>
+              <span>{r.minutes} min</span>
+            </button>
+          ))}
+          {!list.length && <p style={{ color: "var(--muted)" }}>No recipes in this collection yet.</p>}
+        </div>
+      </div>
+    </Backdrop>
+  );
+}
+
+/** From a recipe card or the recipe pop-up: choose a day in the month on show.
+ *  The recipe lands in its natural slot (breakfast recipes in breakfast, and so on). */
+function DayPicker({ recipeId, servings }: { recipeId: string; servings?: number }) {
+  const { plan, chooseMeal, viewYear, viewMonth } = useApp();
+  const r0 = recipeById(recipeId)!;
+  const slot = defaultSlotFor(r0);
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  return (
+    <Backdrop labelledBy="pickTitle">
+      <div className="sheet">
+        <CloseX />
+        <h2 id="pickTitle">Which day?</h2>
+        <p style={{ color: "var(--muted)", margin: 0 }}>
+          {"Add “" + r0.title + "”" + (servings ? " (serves " + servings + ")" : "") + " as the " +
+            SLOT_LABEL[slot].toLowerCase() + " in " + MONTH_NAMES[viewMonth] + " " + viewYear + ":"}
+        </p>
+        <div className="pick-list">
+          {Array.from({ length: daysInMonth }, (_, i) => {
+            const date = new Date(viewYear, viewMonth, i + 1);
+            const iso = isoOf(date);
+            const cur = plan[iso]?.[slot];
+            return (
+              <button key={iso} className="pick" onClick={() => chooseMeal(iso, slot, recipeId, servings || r0.servings)}>
+                <span>
+                  <b>{DOW_NAMES[date.getDay()].slice(0, 3) + " " + (i + 1)}</b>
+                </span>
+                <span>{cur ? recipeById(cur.recipe)!.title : SLOT_LABEL[slot] + " slot empty"}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </Backdrop>
+  );
+}
+
+function ConfirmReplace() {
+  const { overlay, plan, closeOverlays, confirmReplace } = useApp();
+  if (overlay?.kind !== "confirm") return null;
+  const existing = plan[overlay.iso]?.[overlay.slot];
+  return (
+    <Backdrop labelledBy="confirmTitle">
+      <div className="sheet" style={{ maxWidth: 440 }}>
+        <h2 id="confirmTitle">Replace this meal?</h2>
+        <p style={{ color: "var(--muted)" }}>
+          {fmtDayLabel(parseIso(overlay.iso)) + " already has “" + (existing ? recipeById(existing.recipe)!.title : "") +
+            "” in the " + SLOT_LABEL[overlay.slot].toLowerCase() + " slot. Replace it with “" +
+            recipeById(overlay.recipe)!.title + "”?"}
+        </p>
+        <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
+          <button className="btn" onClick={closeOverlays} autoFocus>
+            Keep current meal
+          </button>
+          <button className="btn primary" onClick={confirmReplace}>
+            Replace it
+          </button>
+        </div>
+      </div>
+    </Backdrop>
+  );
+}
+
+export function Toast() {
+  const { toastMessage } = useApp();
+  return (
+    <div className={"toast" + (toastMessage ? " show" : "")} role="status">
+      {toastMessage}
+    </div>
+  );
+}
