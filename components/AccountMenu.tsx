@@ -34,6 +34,20 @@ export function AccountMenu() {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  // Signing in, up or out happens on the server, then moves to another page. Check again on
+  // every page change so the header catches up.
+  useEffect(() => {
+    let live = true;
+    createClient()
+      .auth.getSession()
+      .then(({ data }) => {
+        if (live) setWho(whoFrom(data.session?.user ?? null));
+      });
+    return () => {
+      live = false;
+    };
+  }, [pathname]);
+
   useEffect(() => {
     if (!open) return;
     const onClick = (e: MouseEvent) => {
