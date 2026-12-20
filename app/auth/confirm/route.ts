@@ -1,8 +1,8 @@
-// The link in the "confirm your email" message lands here. It signs the person in, then
-// sends them on (to set up their family). A bad or old link goes to the sign-in page with a note.
+// Links in emails (confirm, password reset) and the return from Google land here. It signs the
+// person in, then sends them on. A bad or old link goes to the sign-in page with a note.
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
-import { safeNext } from "@/lib/auth";
+import { landingPage, safeNext } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: NextRequest) {
@@ -23,7 +23,13 @@ export async function GET(request: NextRequest) {
   const dest = url.clone();
   dest.search = "";
   if (ok) {
-    dest.pathname = next;
+    const landing = new URL(await landingPage(next), url.origin);
+    dest.pathname = landing.pathname;
+    dest.search = landing.search;
+  } else if (url.searchParams.has("error")) {
+    // Google sign-in was cancelled or refused.
+    dest.pathname = "/login";
+    dest.searchParams.set("google", "failed");
   } else {
     dest.pathname = "/login";
     dest.searchParams.set("link", "expired");

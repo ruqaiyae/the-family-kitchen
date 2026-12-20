@@ -23,3 +23,11 @@ export function safeNext(value: unknown, fallback = "/"): string {
     ? value
     : fallback;
 }
+
+/** Where to go after signing in: the page they came from, or set up a family if they have none. */
+export async function landingPage(next: string): Promise<string> {
+  if (next !== "/") return next;
+  const supabase = await createClient();
+  const { count } = await supabase.from("family_members").select("id", { count: "exact", head: true });
+  return count ? "/" : "/families";
+}

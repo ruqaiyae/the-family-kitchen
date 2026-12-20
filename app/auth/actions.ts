@@ -3,7 +3,7 @@
 // Sign in, sign up and sign out. These run on the server only.
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { safeNext } from "@/lib/auth";
+import { landingPage, safeNext } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export type AuthState = { error?: string; field?: "name" | "email" | "password" | "confirm"; sent?: string; values?: { name?: string; email?: string } } | undefined;
@@ -13,14 +13,6 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function text(formData: FormData, key: string) {
   const v = formData.get(key);
   return typeof v === "string" ? v.trim() : "";
-}
-
-// Where to go after signing in: the page they came from, or set up a family if they have none.
-async function landingPage(next: string) {
-  if (next !== "/") return next;
-  const supabase = await createClient();
-  const { count } = await supabase.from("family_members").select("id", { count: "exact", head: true });
-  return count ? "/" : "/families";
 }
 
 export async function signIn(_prev: AuthState, formData: FormData): Promise<AuthState> {
@@ -123,4 +115,18 @@ export async function setNewPassword(_prev: AuthState, formData: FormData): Prom
     return { error: "Saving your new password didn't work just now. Please try again." };
   }
   redirect(await landingPage("/"));
+}
+
+// "Continue with Google": Supabase sends the person to Google, then back to /auth/confirm,
+// which signs them in. A first visit makes the account, named as on their Google account.
+export async function signInWithGoogle(formData: FormData) {
+  const next = safeNext(formData.get("next"));
+  const origin = (await headers()).get("origin") ?? "";
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: `${origin}/auth/confirm?next=${encodeURIComponent(next)}` },
+  });
+  if (error || !data.url) redirect("/login?google=failed");
+  redirect(data.url);
 }
