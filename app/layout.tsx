@@ -44,7 +44,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} ${bricolage.variable} ${lora.variable}`}>
+    <html lang="en" data-scroll-behavior="smooth" className={`${inter.variable} ${bricolage.variable} ${lora.variable}`}>
       <body>
         <AppStateProvider>
           <SiteHeader />

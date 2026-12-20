@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { AccountMenu } from "@/components/AccountMenu";
 
 const ICON = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
@@ -59,6 +60,7 @@ export function SiteHeader() {
             </Link>
           ))}
         </nav>
+        <AccountMenu />
       </div>
     </header>
   );
