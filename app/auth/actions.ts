@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { safeNext } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
-export type AuthState = { error?: string; field?: "name" | "email" | "password"; sent?: string; values?: { name?: string; email?: string } } | undefined;
+export type AuthState = { error?: string; field?: "name" | "email" | "password" | "confirm"; sent?: string; values?: { name?: string; email?: string } } | undefined;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -51,6 +51,7 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   const name = text(formData, "name");
   const email = text(formData, "email");
   const password = String(formData.get("password") ?? "");
+  const next = safeNext(formData.get("next"), "/families");
   const values = { name, email };
 
   if (!name) return { error: "Enter your name, so your family knows who added what.", field: "name", values };
@@ -64,7 +65,7 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { data: { full_name: name }, emailRedirectTo: `${origin}/auth/confirm?next=/families` },
+    options: { data: { full_name: name }, emailRedirectTo: `${origin}/auth/confirm?next=${encodeURIComponent(next)}` },
   });
   if (error) {
     if (error.code === "user_already_exists") return { error: "There's already an account with this email. Sign in instead.", values };
@@ -77,7 +78,7 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   if (data.user && data.user.identities?.length === 0) {
     return { error: "There's already an account with this email. Sign in instead.", values };
   }
-  if (data.session) redirect("/families");
+  if (data.session) redirect(next);
   return { sent: email };
 }
 
@@ -85,4 +86,41 @@ export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/login");
+}
+
+// "Forgot your password?": email a link that signs the person in so they can choose a new one.
+// The answer is the same whether or not the email has an account, so nobody can use this
+// form to find out who has one.
+export async function requestPasswordReset(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const email = text(formData, "email");
+  if (!EMAIL.test(email)) return { error: "Enter your email address, for example name@example.com.", field: "email", values: { email } };
+  const origin = (await headers()).get("origin") ?? "";
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${origin}/auth/confirm?next=/reset-password`,
+  });
+  if (error?.status === 429) {
+    return { error: "Too many reset emails just now. Wait a few minutes, then try again.", values: { email } };
+  }
+  return { sent: email };
+}
+
+// Set a new password. Only works while signed in, which the link in the reset email does.
+export async function setNewPassword(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+  if (password.length < 8) return { error: "Use a password of at least 8 characters.", field: "password" };
+  if (password.length > 72) return { error: "Use a password of 72 characters at most.", field: "password" };
+  if (password !== confirm) return { error: "The two passwords don't match. Type the same password in both boxes.", field: "confirm" };
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims || claims.claims.is_anonymous) redirect("/forgot-password?link=expired");
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    if (error.code === "same_password") return { error: "That's your current password. Choose a different one.", field: "password" };
+    if (error.code === "weak_password") return { error: "Choose a stronger password: longer, and harder to guess.", field: "password" };
+    return { error: "Saving your new password didn't work just now. Please try again." };
+  }
+  redirect(await landingPage("/"));
 }
