@@ -101,9 +101,10 @@ export function GroceriesPage() {
                 <div key={it.key} className={"gitem-wrap" + (isHome ? " at-home" : "")}>
                   <button
                     className={"gitem" + (isDone ? " done" : "")}
+                    aria-pressed={isDone}
                     onClick={() => setDoneItems((d) => ({ ...d, [it.key]: !d[it.key] }))}
                   >
-                    <span className="box">{isDone ? "✓" : ""}</span>
+                    <span className="box" aria-hidden="true">{isDone ? "✓" : ""}</span>
                     <span className="gtext">
                       {it.name}
                       {it.qty === null ? (

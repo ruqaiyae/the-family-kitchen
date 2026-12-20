@@ -2,7 +2,7 @@
 
 // The three pop-ups from the original site (recipe, meal picker, replace confirmation) and the toast.
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { recipeById, defaultSlotFor, SLOT_LABEL, slotRecipes } from "@/lib/data";
 import { DOW_NAMES, fmtDayLabel, isoOf, MONTH_NAMES, parseIso } from "@/lib/dates";
 import { fmtQty } from "@/lib/grocery";
@@ -20,6 +20,31 @@ export function Overlays() {
     return () => document.removeEventListener("keydown", onKey);
   }, [closeOverlays]);
 
+  // While a pop-up is open, the page behind it does not scroll. When the last pop-up closes,
+  // keyboard focus goes back to the button that opened it, so keyboard users don't lose their place.
+  const isOpen = overlay !== null;
+  const opener = useRef<HTMLElement | null>(null);
+  // Remember the last button clicked outside any pop-up (Enter and Space on a button count as
+  // clicks too). Reading the focused element when the pop-up opens is too late: the pop-up's
+  // close button has already taken focus by then.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const t = (e.target as HTMLElement).closest<HTMLElement>("button, a");
+      if (t && !t.closest(".overlay")) opener.current = t;
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
+  useEffect(() => {
+    if (!isOpen) return;
+    document.body.classList.add("no-scroll");
+    return () => {
+      document.body.classList.remove("no-scroll");
+      const el = opener.current;
+      if (el && document.contains(el)) el.focus();
+    };
+  }, [isOpen]);
+
   if (!overlay) return null;
   if (overlay.kind === "recipe") return <RecipeModal key={overlay.recipeId} recipeId={overlay.recipeId} />;
   if (overlay.kind === "slotPicker") return <SlotPicker iso={overlay.iso} slot={overlay.slot} />;
@@ -27,7 +52,10 @@ export function Overlays() {
   return <ConfirmReplace />;
 }
 
-/** Dark backdrop; clicking it (but not the sheet inside) closes the pop-up. */
+const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
+/** Dark backdrop; clicking it (but not the sheet inside) closes the pop-up.
+ *  The Tab key cycles through the pop-up's buttons instead of escaping to the page behind. */
 function Backdrop({ labelledBy, children }: { labelledBy: string; children: React.ReactNode }) {
   const { closeOverlays } = useApp();
   return (
@@ -38,6 +66,20 @@ function Backdrop({ labelledBy, children }: { labelledBy: string; children: Reac
       aria-labelledby={labelledBy}
       onClick={(e) => {
         if (e.target === e.currentTarget) closeOverlays();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Tab") return;
+        const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE));
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }}
     >
       {children}
@@ -73,8 +115,8 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
         </div>
         <p style={{ color: "var(--muted)" }}>{r.description}</p>
         <div className="meta">
-          <span>⏱ {r.minutes} min</span>
-          <span>⏱ Base recipe serves {r.servings}</span>
+          <span><span aria-hidden="true">⏱</span> {r.minutes} min</span>
+          <span>Base recipe serves {r.servings}</span>
         </div>
         {r.incomplete && r.incompleteNote && (
           <div className="warn">

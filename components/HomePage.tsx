@@ -129,7 +129,7 @@ function RecipeCard({ r, onView, onAdd }: { r: Recipe; onView: () => void; onAdd
         </div>
         <p className="desc">{r.description}</p>
         <div className="meta">
-          <span>⏱ {r.minutes} min</span>
+          <span><span aria-hidden="true">⏱</span> {r.minutes} min</span>
           <span>Serves {r.servings}</span>
         </div>
         <div className="actions">
