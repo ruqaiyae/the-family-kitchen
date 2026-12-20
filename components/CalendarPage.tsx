@@ -108,7 +108,7 @@ function Planner() {
       )}
       {partners.length > 0 && (
         <p className="synced-note">
-          {"Synced with " + partners.join(" and ") + ": you all see and change this planner and its grocery list."}
+          {"Synced with " + partners.join(" and ") + (partners.length === 1 ? ": you both" : ": you all") + " see and change this planner and its grocery list."}
         </p>
       )}
       {me?.isGuest && (

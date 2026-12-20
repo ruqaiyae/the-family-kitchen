@@ -126,6 +126,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Whose kitchen is loaded: undefined before the first load, null when signed out.
   const loadedFor = useRef<string | null | undefined>(undefined);
+  const lastPath = useRef<string | null>(null);
 
   const toast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -177,12 +178,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   // happens on the server, so also check after every page change.
   useEffect(() => {
     if (pathname === null) return; // wait for the page address, so the first load runs once
+    // Joining a family or syncing planners happens on the families and invite pages, so
+    // coming back from them reloads the kitchen even for the same person.
+    const cameFrom = lastPath.current;
+    lastPath.current = pathname;
+    const changedElsewhere = !!cameFrom && /^\/(families|join)/.test(cameFrom) && !/^\/(families|join)/.test(pathname);
     let live = true;
     createClient()
       .auth.getSession()
       .then(({ data }) => {
         const id = data.session?.user.id ?? null;
-        if (live && id !== loadedFor.current) {
+        if (live && (id !== loadedFor.current || (id && changedElsewhere))) {
           if (loadedFor.current !== undefined) setStatus("loading");
           void reload();
         }

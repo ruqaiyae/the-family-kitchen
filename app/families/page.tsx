@@ -76,7 +76,9 @@ async function Families({ searchParams }: { searchParams: PageProps<"/families">
   // People I could ask: real members of my families, not me, not already on my planner.
   const candidates = new Map<string, string>();
   for (const m of memberRows) {
-    if (m.user_id && m.user_id !== user.id && !onMyPlanner.has(m.user_id)) candidates.set(m.user_id, nameOf(m));
+    if (m.user_id && m.user_id !== user.id && !onMyPlanner.has(m.user_id) && !pendingWith.has(m.user_id)) {
+      candidates.set(m.user_id, nameOf(m));
+    }
   }
 
   const sync = typeof params.sync === "string" ? SYNC_NOTES[params.sync] : undefined;
@@ -176,19 +178,15 @@ async function Families({ searchParams }: { searchParams: PageProps<"/families">
               {Array.from(candidates).map(([id, name]) => (
                 <li key={id}>
                   <span>{name}</span>
-                  {pendingWith.has(id) ? (
-                    <span className="muted-note">Request open</span>
-                  ) : (
-                    <form action={askToSync}>
-                      <input type="hidden" name="to" value={id} />
-                      <button className="btn small" type="submit">Ask to sync</button>
-                    </form>
-                  )}
+                  <form action={askToSync}>
+                    <input type="hidden" name="to" value={id} />
+                    <button className="btn small" type="submit">Ask to sync</button>
+                  </form>
                 </li>
               ))}
             </ul>
           ) : (
-            !partners.length && <p className="muted-note">Once someone joins one of your families, you can ask them here.</p>
+            !partners.length && !reqs.length && <p className="muted-note">Once someone joins one of your families, you can ask them here.</p>
           )}
         </section>
       )}
