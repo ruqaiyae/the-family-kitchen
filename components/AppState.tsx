@@ -5,7 +5,7 @@
 // and are saved in the background; if a save fails, the page says so and reloads what's saved.
 
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ALL_COLLECTIONS } from "@/lib/data";
 import { defaultWeekStart, fmtDayLabel, isoOf, mondayOf, parseIso, todayDate } from "@/lib/dates";
 import * as db from "@/lib/kitchen";
@@ -33,6 +33,7 @@ type AppState = {
   familyRecipes: Recipe[];
   recipeById: (id: string) => Recipe | undefined;
   partners: string[];
+  syncAsks: number;
   plan: Plan;
   marks: Marks;
   reload: () => Promise<void>;
@@ -97,7 +98,8 @@ const SAVE_FAILED = "That change didn't save. Check your connection; the page no
 
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const pathname = usePathname();
+  // Set by <PathWatch>, which reads the page address inside Suspense (see the end of this file).
+  const [pathname, setPathname] = useState<string | null>(null);
   // Today's date is read in the browser when the kitchen loads, never while the page is being
   // built ahead of time. Until then pages show "Loading", so this placeholder is never seen.
   const [today, setToday] = useState<Date>(() => new Date(2000, 0, 3));
@@ -174,6 +176,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   // Load on first visit, and again whenever the signed-in person changes. Signing in and out
   // happens on the server, so also check after every page change.
   useEffect(() => {
+    if (pathname === null) return; // wait for the page address, so the first load runs once
     let live = true;
     createClient()
       .auth.getSession()
@@ -348,7 +351,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AppState>(
     () => ({
       status, today, me: kitchen?.me ?? null, families, activeFamily, setActiveFamilyId, familyRecipes, recipeById,
-      partners: kitchen?.partners ?? [], plan, marks, reload, startGuest, guestStarting, guestError,
+      partners: kitchen?.partners ?? [], syncAsks: kitchen?.syncAsks ?? 0, plan, marks, reload, startGuest, guestStarting, guestError,
       removeMeal, changeServings, toggleDone, toggleHome, clearTicked, resetPlanner,
       viewYear, viewMonth, setView, calView, setCalView, weekStart, setWeekStart, groceryWeek, setGroceryWeek,
       search, setSearch, cuisine, setCuisine, healthyOnly, setHealthyOnly, activeCollection, setActiveCollection,
@@ -360,5 +363,19 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       overlay, closeOverlays, toastMessage, toast, chooseMeal, confirmReplace],
   );
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      <Suspense fallback={null}>
+        <PathWatch onChange={setPathname} />
+      </Suspense>
+      {children}
+    </Ctx.Provider>
+  );
+}
+
+/** Reports the page address. Kept apart so the rest of the page can be built ahead of time. */
+function PathWatch({ onChange }: { onChange: (path: string) => void }) {
+  const pathname = usePathname();
+  useEffect(() => onChange(pathname), [pathname, onChange]);
+  return null;
 }

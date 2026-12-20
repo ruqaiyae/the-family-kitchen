@@ -3,7 +3,7 @@
 // Sticky header that shrinks on scroll, plus the round "back to top" button.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { AccountMenu } from "@/components/AccountMenu";
 
 const ICON = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
@@ -27,8 +27,22 @@ const PAGES = [
   },
 ];
 
+// The page address is only known in the browser, so the links that mark the current page,
+// and the account button, sit inside Suspense: the header is built ahead of time without them.
+function PageLinks({ current }: { current?: string }) {
+  return PAGES.map((p) => (
+    <Link key={p.href} href={p.href} aria-current={current === p.href ? "page" : undefined}>
+      {p.icon}
+      {p.label}
+    </Link>
+  ));
+}
+
+function CurrentPageLinks() {
+  return <PageLinks current={usePathname()} />;
+}
+
 export function SiteHeader() {
-  const pathname = usePathname();
   const [shrunk, setShrunk] = useState(false);
   const shrunkRef = useRef(false);
 
@@ -53,14 +67,13 @@ export function SiteHeader() {
           The Family <em>Kitchen</em>
         </Link>
         <nav className="pages" aria-label="Pages">
-          {PAGES.map((p) => (
-            <Link key={p.href} href={p.href} aria-current={pathname === p.href ? "page" : undefined}>
-              {p.icon}
-              {p.label}
-            </Link>
-          ))}
+          <Suspense fallback={<PageLinks />}>
+            <CurrentPageLinks />
+          </Suspense>
         </nav>
-        <AccountMenu />
+        <Suspense fallback={<div className="account" />}>
+          <AccountMenu />
+        </Suspense>
       </div>
     </header>
   );
