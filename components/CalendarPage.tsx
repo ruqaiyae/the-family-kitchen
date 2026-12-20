@@ -3,6 +3,7 @@
 // Meal planner: a week (or a month) of three slots a day: breakfast, main and salad.
 import Image from "next/image";
 import { useState } from "react";
+import Link from "next/link";
 import { SLOTS } from "@/lib/data";
 import { addDays, DOW_NAMES, fmtDayLabel, fmtShort, isoOf, mondayOf, MONTH_NAMES } from "@/lib/dates";
 import type { SlotKey } from "@/lib/types";
@@ -26,7 +27,7 @@ export function CalendarPage() {
 function Planner() {
   const {
     plan, viewYear, viewMonth, setView, calView, setCalView, weekStart, setWeekStart, setOverlay, today, recipeById,
-    changeServings, removeMeal, me, partners,
+    changeServings, removeMeal, me, partners, syncAsks,
   } = useApp();
   const TODAY = today;
   const todayIso = isoOf(TODAY);
@@ -99,6 +100,12 @@ function Planner() {
           </p>
         </div>
       </div>
+      {syncAsks > 0 && (
+        <p className="form-note">
+          {syncAsks === 1 ? "Someone in your family wants to share a planner with you. " : syncAsks + " family members want to share a planner with you. "}
+          <Link href="/families#planner">Review the request</Link>
+        </p>
+      )}
       {partners.length > 0 && (
         <p className="synced-note">
           {"Synced with " + partners.join(" and ") + ": you all see and change this planner and its grocery list."}

@@ -11,6 +11,8 @@ export type Kitchen = {
   plannerId: string;
   /** Others on my planner (synced), by name. */
   partners: string[];
+  /** Open requests from family members to share planners with me. */
+  syncAsks: number;
   plan: Plan;
   marks: Marks;
 };
@@ -69,15 +71,16 @@ export async function loadKitchen(): Promise<Kitchen | null> {
   const user = auth.session?.user;
   if (!user) return null;
 
-  const [profile, fams, recipes, members, meals, marks] = await Promise.all([
+  const [profile, fams, recipes, members, meals, marks, asks] = await Promise.all([
     supabase.from("profiles").select("display_name, is_guest").eq("id", user.id).maybeSingle(),
     supabase.from("family_members").select("role, joined_at, families(id, name, is_sample)").eq("user_id", user.id).order("joined_at"),
     supabase.from("recipes").select("*").order("created_at"),
     supabase.from("planner_members").select("planner_id, user_id, placeholder_name, profiles(display_name)").order("joined_at"),
     supabase.from("planned_meals").select("day, slot, recipe_id, servings"),
     supabase.from("grocery_marks").select("week_start, item_key, done, at_home, updated_at"),
+    supabase.from("sync_requests").select("id", { count: "exact", head: true }).eq("to_user", user.id).eq("status", "pending"),
   ]);
-  const failed = [profile, fams, recipes, members, meals, marks].find((r) => r.error);
+  const failed = [profile, fams, recipes, members, meals, marks, asks].find((r) => r.error);
   if (failed?.error) throw new KitchenError(failed.error.message);
 
   type FamRow = { role: "owner" | "member"; families: { id: string; name: string; is_sample: boolean } | null };
@@ -112,6 +115,7 @@ export async function loadKitchen(): Promise<Kitchen | null> {
     recipes: ((recipes.data ?? []) as RecipeRow[]).map(toRecipe),
     plannerId: mine.planner_id,
     partners,
+    syncAsks: asks.count ?? 0,
     plan,
     marks: markMap,
   };

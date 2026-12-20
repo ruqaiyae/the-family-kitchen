@@ -399,3 +399,24 @@ body.no-scroll{overflow:hidden}
 .empty p{margin:0 0 12px}
 .empty p:last-child{margin-bottom:0}
 @media (max-width:860px){.offers{grid-template-columns:1fr}}
+.hint-link{align-self:flex-end;font-size:.88rem;font-weight:600;color:var(--green)}
+
+/* ---------- Families: people, invites, planner sync ---------- */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.family-list li{flex-direction:column;align-items:stretch}
+.family-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.family-people{margin:0;color:var(--muted);font-size:.93rem}
+.invite-box{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.invite-box .field{flex:1 1 260px;margin:0}
+.invite-box .form-error{flex-basis:100%;margin:0}
+.sync-card{margin:0 0 24px}
+.sync-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
+.sync-row p{margin:0}
+.sync-request{padding:14px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.sync-request fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.sync-request legend{font-weight:700;margin-bottom:6px;padding:0}
+.choice{display:flex;gap:10px;align-items:flex-start;font-size:.95rem;cursor:pointer}
+.choice input{margin-top:.25em;accent-color:var(--green)}
+.sync-actions{display:flex;gap:10px}
+.sync-people{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column}
+.sync-people li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
