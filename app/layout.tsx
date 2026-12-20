@@ -1,20 +1,23 @@
 import type { Metadata, Viewport } from "next";
-import { DM_Sans, Lora } from "next/font/google";
+import { Bricolage_Grotesque, Inter, Lora } from "next/font/google";
 import { AppStateProvider } from "@/components/AppState";
 import { Overlays, Toast } from "@/components/Overlays";
 import { SiteHeader, ToTopButton } from "@/components/SiteHeader";
 import "./globals.css";
 
-// Same fonts and weights as the original site, served from this site instead of Google's servers.
-const dmSans = DM_Sans({
+// Fonts are served from this site instead of Google's servers.
+// Inter for text, Bricolage Grotesque for headings, and Lora for the site title, as in the original.
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+
+const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],
   axes: ["opsz"],
-  variable: "--font-dm-sans",
+  variable: "--font-bricolage",
 });
 
 const lora = Lora({
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
+  weight: ["700"],
   style: ["normal", "italic"],
   variable: "--font-lora",
 });
@@ -41,7 +44,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${dmSans.variable} ${lora.variable}`}>
+    <html lang="en" className={`${inter.variable} ${bricolage.variable} ${lora.variable}`}>
       <body>
         <AppStateProvider>
           <SiteHeader />

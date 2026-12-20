@@ -5,10 +5,25 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+const ICON = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+
+// The icons only show on phones, where the links become a tab bar at the bottom of the screen.
 const PAGES = [
-  { href: "/", label: "Home" },
-  { href: "/calendar", label: "Meal Calendar" },
-  { href: "/groceries", label: "Groceries" },
+  {
+    href: "/",
+    label: "Recipes",
+    icon: <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" {...ICON}><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 19V5" /></svg>,
+  },
+  {
+    href: "/calendar",
+    label: "Meal planner",
+    icon: <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" {...ICON}><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>,
+  },
+  {
+    href: "/groceries",
+    label: "Groceries",
+    icon: <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" {...ICON}><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>,
+  },
 ];
 
 export function SiteHeader() {
@@ -33,12 +48,13 @@ export function SiteHeader() {
   return (
     <header className={"site-head" + (shrunk ? " shrunk" : "")} id="siteHead">
       <div className="head-inner">
-        <div className="brand">
+        <Link href="/" className="brand" style={{ color: "inherit", textDecoration: "none" }}>
           The Family <em>Kitchen</em>
-        </div>
+        </Link>
         <nav className="pages" aria-label="Pages">
           {PAGES.map((p) => (
             <Link key={p.href} href={p.href} aria-current={pathname === p.href ? "page" : undefined}>
+              {p.icon}
               {p.label}
             </Link>
           ))}

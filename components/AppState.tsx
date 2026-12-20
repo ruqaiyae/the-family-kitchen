@@ -7,7 +7,7 @@
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { ALL_COLLECTIONS, DEFAULT_PLAN, recipeById } from "@/lib/data";
-import { defaultWeekStart, fmtDayLabel, parseIso, TODAY } from "@/lib/dates";
+import { defaultWeekStart, fmtDayLabel, mondayOf, parseIso, TODAY } from "@/lib/dates";
 import type { Plan, SlotKey } from "@/lib/types";
 
 /** Which pop-up is open, and what it is about. */
@@ -30,6 +30,12 @@ type AppState = {
   viewYear: number;
   viewMonth: number;
   setView: (year: number, month: number) => void;
+
+  // Planner: week or month view, and the Monday of the week on show
+  calView: "week" | "month";
+  setCalView: (v: "week" | "month") => void;
+  weekStart: Date;
+  setWeekStart: (d: Date) => void;
 
   groceryWeek: Date;
   setGroceryWeek: (d: Date) => void;
@@ -77,6 +83,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [homeItems, setHomeItems] = useState<Record<string, boolean>>({});
   const [viewYear, setViewYear] = useState(TODAY.getFullYear());
   const [viewMonth, setViewMonth] = useState(TODAY.getMonth());
+  const [calView, setCalView] = useState<"week" | "month">("week");
+  const [weekStart, setWeekStart] = useState<Date>(() => mondayOf(TODAY));
   const [groceryWeek, setGroceryWeek] = useState<Date>(defaultWeekStart);
   const [search, setSearch] = useState("");
   const [cuisine, setCuisine] = useState("");
@@ -132,11 +140,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AppState>(
     () => ({
       plan, setPlan, doneItems, setDoneItems, homeItems, setHomeItems,
-      viewYear, viewMonth, setView, groceryWeek, setGroceryWeek,
+      viewYear, viewMonth, setView, calView, setCalView, weekStart, setWeekStart, groceryWeek, setGroceryWeek,
       search, setSearch, cuisine, setCuisine, healthyOnly, setHealthyOnly, activeCollection, setActiveCollection,
       overlay, setOverlay, closeOverlays, toastMessage, toast, chooseMeal, confirmReplace,
     }),
-    [plan, doneItems, homeItems, viewYear, viewMonth, setView, groceryWeek, search, cuisine, healthyOnly,
+    [plan, doneItems, homeItems, viewYear, viewMonth, setView, calView, weekStart, groceryWeek, search, cuisine, healthyOnly,
       activeCollection, overlay, closeOverlays, toastMessage, toast, chooseMeal, confirmReplace],
   );
 

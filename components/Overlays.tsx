@@ -104,57 +104,77 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
 
   return (
     <Backdrop labelledBy="modalTitle">
-      <div className="sheet" id="recipeSheet">
+      <div className="sheet recipe" id="recipeSheet">
         <CloseX />
-        {r.img && <Image className="hero" src={r.img} alt={r.alt || r.title} sizes="(max-width: 640px) 100vw, 600px" />}
-        <h2 id="modalTitle">{r.title}</h2>
-        <div className="tags">
-          <span className="tag">{r.collection}</span>
-          <span className="tag">{r.cuisine}</span>
-          {r.healthy && <span className="tag">Healthy</span>}
-        </div>
-        <p style={{ color: "var(--muted)" }}>{r.description}</p>
-        <div className="meta">
-          <span><span aria-hidden="true">⏱</span> {r.minutes} min</span>
-          <span>Base recipe serves {r.servings}</span>
-        </div>
-        {r.incomplete && r.incompleteNote && (
-          <div className="warn">
-            <b>{r.incompleteNote.heading}</b> {r.incompleteNote.detail}
+        <div className="r-top">
+          {r.img && (
+            <div className="r-photo">
+              <Image src={r.img} alt={r.alt || r.title} fill sizes="(max-width: 760px) 100vw, 520px" />
+            </div>
+          )}
+          <div className="r-info">
+            <div className="tags">
+              <span className="tag coll">{r.collection}</span>
+              <span className="tag">{r.cuisine}</span>
+              {r.healthy && <span className="tag">Healthy</span>}
+            </div>
+            <h2 id="modalTitle">{r.title}</h2>
+            <p>{r.description}</p>
+            <div className="facts">
+              <div><span>Time</span><b>{r.minutes} min</b></div>
+              <div><span>Base recipe serves</span><b>{r.servings}</b></div>
+              <div><span>Source</span><b>{r.source}</b></div>
+            </div>
+            {r.incomplete && r.incompleteNote && (
+              <div className="warn">
+                <b>{r.incompleteNote.heading}</b> {r.incompleteNote.detail}
+              </div>
+            )}
+            <div>
+              <button className="btn primary" onClick={() => setOverlay({ kind: "dayPicker", recipeId: r.id, servings })}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="16" rx="3" />
+                  <path d="M3 10h18M8 3v4M16 3v4" />
+                </svg>
+                Add to meal planner
+              </button>
+            </div>
           </div>
-        )}
-        <h3>Ingredients</h3>
-        <div className="stepper" style={{ marginBottom: 10 }}>
-          <button aria-label="Fewer servings" onClick={() => servings > 1 && setServings(servings - 1)}>
-            −
-          </button>
-          <span>Serves {servings}</span>
-          <button aria-label="More servings" onClick={() => servings < 12 && setServings(servings + 1)}>
-            +
-          </button>
         </div>
-        <ul>
-          {r.ingredients.map((i) => (
-            <li key={i.name}>
-              {i.name}:{" "}
-              <b>
-                {fmtQty(i.qty * scale)}
-                {i.unit ? " " + i.unit : ""}
-              </b>
-            </li>
-          ))}
-        </ul>
-        <h3>Method</h3>
-        <ol>
-          {r.steps.map((s, idx) => (
-            <li key={idx}>{s}</li>
-          ))}
-        </ol>
-        <p style={{ color: "var(--muted)", fontSize: ".88rem", marginTop: 18 }}>{r.source}</p>
-        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-          <button className="btn primary" onClick={() => setOverlay({ kind: "dayPicker", recipeId: r.id, servings })}>
-            Add to meal calendar
-          </button>
+        <div className="r-body">
+          <div className="ingr">
+            <div className="ingr-head">
+              <h3>Ingredients</h3>
+              <div className="stepper">
+                <button aria-label="Fewer servings" onClick={() => servings > 1 && setServings(servings - 1)}>
+                  −
+                </button>
+                <span aria-live="polite">Serves {servings}</span>
+                <button aria-label="More servings" onClick={() => servings < 12 && setServings(servings + 1)}>
+                  +
+                </button>
+              </div>
+            </div>
+            <ul>
+              {r.ingredients.map((i) => (
+                <li key={i.name}>
+                  <span>{i.name}</span>
+                  <b>
+                    {fmtQty(i.qty * scale)}
+                    {i.unit ? " " + i.unit : ""}
+                  </b>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="method">
+            <h3>Method</h3>
+            <ol>
+              {r.steps.map((st, idx) => (
+                <li key={idx}>{st}</li>
+              ))}
+            </ol>
+          </div>
         </div>
       </div>
     </Backdrop>
@@ -171,7 +191,7 @@ function SlotPicker({ iso, slot }: { iso: string; slot: "breakfast" | "main" | "
       <div className="sheet">
         <CloseX />
         <h2 id="pickTitle">{SLOT_LABEL[slot] + ": " + fmtDayLabel(parseIso(iso))}</h2>
-        <p style={{ color: "var(--muted)", margin: 0 }}>
+        <p className="sub">
           {existing
             ? "This slot already has “" + recipeById(existing.recipe)!.title + "”. Picking a different recipe will ask before replacing it."
             : "Pick a recipe for the " + SLOT_LABEL[slot].toLowerCase() + " slot:"}
@@ -212,7 +232,7 @@ function DayPicker({ recipeId, servings }: { recipeId: string; servings?: number
       <div className="sheet">
         <CloseX />
         <h2 id="pickTitle">Which day?</h2>
-        <p style={{ color: "var(--muted)", margin: 0 }}>
+        <p className="sub">
           {"Add “" + r0.title + "”" + (servings ? " (serves " + servings + ")" : "") + " as the " +
             SLOT_LABEL[slot].toLowerCase() + " in " + MONTH_NAMES[viewMonth] + " " + viewYear + ":"}
         </p>
@@ -244,12 +264,12 @@ function ConfirmReplace() {
     <Backdrop labelledBy="confirmTitle">
       <div className="sheet" style={{ maxWidth: 440 }}>
         <h2 id="confirmTitle">Replace this meal?</h2>
-        <p style={{ color: "var(--muted)" }}>
+        <p className="sub">
           {fmtDayLabel(parseIso(overlay.iso)) + " already has “" + (existing ? recipeById(existing.recipe)!.title : "") +
             "” in the " + SLOT_LABEL[overlay.slot].toLowerCase() + " slot. Replace it with “" +
             recipeById(overlay.recipe)!.title + "”?"}
         </p>
-        <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
+        <div className="confirm-actions">
           <button className="btn" onClick={closeOverlays} autoFocus>
             Keep current meal
           </button>
