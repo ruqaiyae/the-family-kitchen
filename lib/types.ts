@@ -5,44 +5,51 @@ export type Category = "Produce" | "Protein" | "Dairy" | "Bakery" | "Pantry";
 
 export type Ingredient = {
   name: string;
-  qty: number;
+  /** null when the source didn't give an amount. Never guessed. */
+  qty: number | null;
   /** Empty string when the amount is a count, e.g. "1 yellow onion". */
   unit: string;
   category: Category;
 };
 
+export type SlotKey = "breakfast" | "main" | "salad";
+
 export type Recipe = {
   id: string;
+  familyId: string;
+  createdBy: string | null;
   title: string;
   collection: string;
   cuisine: string;
-  minutes: number;
-  servings: number;
+  minutes: number | null;
+  servings: number | null;
+  mealType: SlotKey | null;
   healthy: boolean;
   img: StaticImageData | null;
   alt: string;
   description: string;
   source: string;
+  sourceUrl: string | null;
   ingredients: Ingredient[];
   steps: string[];
   /** Incomplete recipes show ingredient names on the grocery list without amounts. */
-  incomplete?: boolean;
-  incompleteNote?: { heading: string; detail: string };
+  incomplete: boolean;
+  /** What the source left out, shown on incomplete recipes. */
+  missingNote: string | null;
 };
-
-export type SlotKey = "breakfast" | "main" | "salad";
 
 export type PlannedMeal = { recipe: string; servings: number };
 
 /** One day's meals. A slot is missing when nothing is planned for it. */
 export type DayPlan = Partial<Record<SlotKey, PlannedMeal>>;
 
-/** The whole calendar, keyed by ISO date: plan["2026-12-07"]. */
+/** The whole planner, keyed by ISO date: plan["2026-12-07"]. */
 export type Plan = Record<string, DayPlan>;
 
-export type HistoryWeek = {
-  week: string;
-  finished: string;
-  meals: string;
-  bought: string[];
-};
+/** Grocery ticks for one week (keyed by the Monday's ISO date), then by item key. */
+export type Mark = { done: boolean; atHome: boolean; at: string };
+export type Marks = Record<string, Record<string, Mark>>;
+
+export type Family = { id: string; name: string; role: "owner" | "member"; isSample: boolean };
+
+export type Me = { id: string; name: string; isGuest: boolean };
