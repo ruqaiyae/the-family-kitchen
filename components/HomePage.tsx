@@ -2,20 +2,30 @@
 
 // Recipes: intro and search, tonight's planned dinner, filters and the recipe grid.
 import Image from "next/image";
+import Link from "next/link";
 import heroImg from "@/images/recipes/chicken-biryani.jpg";
-import { ALL_COLLECTIONS, COLLECTIONS, recipeById } from "@/lib/data";
-import { isoOf, MONTH_NAMES, DOW_NAMES, TODAY } from "@/lib/dates";
-import { RECIPES } from "@/lib/recipes";
+import { ALL_COLLECTIONS, collectionsOf } from "@/lib/data";
+import { isoOf, MONTH_NAMES, DOW_NAMES } from "@/lib/dates";
 import type { Recipe } from "@/lib/types";
 import { useApp } from "./AppState";
-
-const CUISINES = Array.from(new Set(RECIPES.map((r) => r.cuisine))).sort();
+import { Gate } from "./Gate";
 
 export function HomePage() {
+  return (
+    <Gate page="home">
+      <Recipes />
+    </Gate>
+  );
+}
+
+function Recipes() {
   const {
     search, setSearch, cuisine, setCuisine, healthyOnly, setHealthyOnly,
-    activeCollection, setActiveCollection, setOverlay, plan,
+    activeCollection, setActiveCollection, setOverlay, plan, today, recipeById,
+    familyRecipes: RECIPES, families, activeFamily, setActiveFamilyId,
   } = useApp();
+  const COLLECTIONS = [ALL_COLLECTIONS, ...collectionsOf(RECIPES)];
+  const CUISINES = Array.from(new Set(RECIPES.map((r) => r.cuisine).filter(Boolean))).sort();
 
   const q = search.trim().toLowerCase();
   const list = RECIPES.filter((r) => {
@@ -30,16 +40,16 @@ export function HomePage() {
   });
 
   // Tonight's dinner comes from the meal planner: today's main, and the salad if there is one.
-  const today = plan[isoOf(TODAY)];
-  const tonight = today?.main ? recipeById(today.main.recipe) : undefined;
-  const side = today?.salad ? recipeById(today.salad.recipe) : undefined;
-  const todayLabel = DOW_NAMES[TODAY.getDay()].slice(0, 3) + " " + MONTH_NAMES[TODAY.getMonth()].slice(0, 3) + " " + TODAY.getDate();
+  const todayPlan = plan[isoOf(today)];
+  const tonight = todayPlan?.main ? recipeById(todayPlan.main.recipe) : undefined;
+  const side = todayPlan?.salad ? recipeById(todayPlan.salad.recipe) : undefined;
+  const todayLabel = DOW_NAMES[today.getDay()].slice(0, 3) + " " + MONTH_NAMES[today.getMonth()].slice(0, 3) + " " + today.getDate();
 
   return (
     <section className="page" id="page-home">
       <div className="home-hero">
         <div className="intro">
-          <p className="eyebrow">The family recipe book</p>
+          <p className="eyebrow">{activeFamily ? activeFamily.name : "The family recipe book"}</p>
           <h1 className="page-title">Every recipe the family actually cooks.</h1>
           <p className="lede">
             Organised into collections, searchable in seconds, and ready to turn into a week of dinners and one grocery
@@ -52,7 +62,7 @@ export function HomePage() {
             </svg>
             <input
               type="search"
-              placeholder={"Search " + RECIPES.length + " recipes or ingredients, e.g. yogurt, tacos"}
+              placeholder={RECIPES.length ? "Search " + RECIPES.length + " recipes or ingredients, e.g. yogurt, tacos" : "Search recipes"}
               aria-label="Search recipes"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -60,7 +70,7 @@ export function HomePage() {
           </label>
         </div>
 
-        {tonight && today?.main ? (
+        {tonight && todayPlan?.main ? (
           <button className="tonight" onClick={() => setOverlay({ kind: "recipe", recipeId: tonight.id })}>
             {tonight.img && (
               <Image src={tonight.img} alt={tonight.alt || tonight.title} fill priority sizes="(max-width: 900px) 100vw, 480px" />
@@ -69,7 +79,9 @@ export function HomePage() {
               <span className="pill">{"Tonight · " + todayLabel}</span>
               <span className="t-title">{tonight.title}</span>
               <span className="t-meta">
-                {(side ? "with " + side.title + " · " : "") + tonight.minutes + " min · Serves " + today.main.servings}
+                {[side ? "with " + side.title : "", tonight.minutes ? tonight.minutes + " min" : "", "Serves " + todayPlan.main.servings]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
             </span>
           </button>
@@ -80,6 +92,28 @@ export function HomePage() {
         )}
       </div>
 
+      {families.length > 1 && (
+        <label className="field family-pick">
+          Family
+          <select value={activeFamily?.id ?? ""} onChange={(e) => setActiveFamilyId(e.target.value)}>
+            {families.map((f) => (
+              <option key={f.id} value={f.id}>{f.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {!activeFamily ? (
+        <div className="empty">
+          <p>You&apos;re not in a family yet. Start your family&apos;s recipe book, or join one with an invite code.</p>
+          <Link className="btn primary" href="/families">Start or join a family</Link>
+        </div>
+      ) : !RECIPES.length ? (
+        <div className="empty">
+          <p>{activeFamily.name} has no recipes yet. Adding recipes from a link, a photo or pasted text is the next feature on the way.</p>
+        </div>
+      ) : (
+      <>
       <div className="filters">
         <h2 className="filters-title">Collections</h2>
         <div className="filter-row chips" role="group" aria-label="Filter by collection">
@@ -117,6 +151,8 @@ export function HomePage() {
       <div className="empty" hidden={list.length > 0}>
         No recipes match that search. Try a different word, or clear the filters.
       </div>
+      </>
+      )}
     </section>
   );
 }
@@ -135,7 +171,9 @@ function RecipeCard({ r, onView, onAdd }: { r: Recipe; onView: () => void; onAdd
         <span className="shade">
           <span className="c-coll">{r.collection}</span>
           <span className="c-title">{r.title}</span>
-          <span className="c-meta">{r.minutes + " min · Serves " + r.servings + " · " + r.cuisine}</span>
+          <span className="c-meta">
+            {[r.minutes ? r.minutes + " min" : "", r.servings ? "Serves " + r.servings : "", r.cuisine].filter(Boolean).join(" · ")}
+          </span>
         </span>
       </button>
       <span className="badges">

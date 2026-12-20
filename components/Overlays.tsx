@@ -3,7 +3,7 @@
 // The three pop-ups from the original site (recipe, meal picker, replace confirmation) and the toast.
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { recipeById, defaultSlotFor, SLOT_LABEL, slotRecipes } from "@/lib/data";
+import { defaultSlotFor, SLOT_LABEL, slotRecipes } from "@/lib/data";
 import { DOW_NAMES, fmtDayLabel, isoOf, MONTH_NAMES, parseIso } from "@/lib/dates";
 import { fmtQty } from "@/lib/grocery";
 import { useApp } from "./AppState";
@@ -97,10 +97,11 @@ function CloseX() {
 }
 
 function RecipeModal({ recipeId }: { recipeId: string }) {
-  const { setOverlay } = useApp();
-  const r = recipeById(recipeId)!;
-  const [servings, setServings] = useState(r.servings);
-  const scale = servings / r.servings;
+  const { setOverlay, recipeById } = useApp();
+  const r = recipeById(recipeId);
+  const [servings, setServings] = useState(r?.servings ?? 4);
+  if (!r) return null;
+  const scale = r.servings ? servings / r.servings : 1;
 
   return (
     <Backdrop labelledBy="modalTitle">
@@ -115,19 +116,28 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
           <div className="r-info">
             <div className="tags">
               <span className="tag coll">{r.collection}</span>
-              <span className="tag">{r.cuisine}</span>
+              {r.cuisine && <span className="tag">{r.cuisine}</span>}
               {r.healthy && <span className="tag">Healthy</span>}
             </div>
             <h2 id="modalTitle">{r.title}</h2>
             <p>{r.description}</p>
             <div className="facts">
-              <div><span>Time</span><b>{r.minutes} min</b></div>
-              <div><span>Base recipe serves</span><b>{r.servings}</b></div>
-              <div><span>Source</span><b>{r.source}</b></div>
+              <div><span>Time</span><b>{r.minutes ? r.minutes + " min" : "Not given"}</b></div>
+              <div><span>Base recipe serves</span><b>{r.servings ?? "Not given"}</b></div>
+              <div>
+                <span>Source</span>
+                <b>
+                  {r.sourceUrl ? (
+                    <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer">{r.source || "Open the source"}</a>
+                  ) : (
+                    r.source || "Not given"
+                  )}
+                </b>
+              </div>
             </div>
-            {r.incomplete && r.incompleteNote && (
+            {r.incomplete && (
               <div className="warn">
-                <b>{r.incompleteNote.heading}</b> {r.incompleteNote.detail}
+                <b>Incomplete.</b> {r.missingNote ?? "Some details weren't in the source, so they're left empty rather than guessed."}
               </div>
             )}
             <div>
@@ -146,22 +156,22 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
             <div className="ingr-head">
               <h3>Ingredients</h3>
               <div className="stepper">
-                <button aria-label="Fewer servings" onClick={() => servings > 1 && setServings(servings - 1)}>
+                <button aria-label="Fewer servings" disabled={!r.servings} onClick={() => servings > 1 && setServings(servings - 1)}>
                   −
                 </button>
                 <span aria-live="polite">Serves {servings}</span>
-                <button aria-label="More servings" onClick={() => servings < 12 && setServings(servings + 1)}>
+                <button aria-label="More servings" disabled={!r.servings} onClick={() => servings < 12 && setServings(servings + 1)}>
                   +
                 </button>
               </div>
             </div>
             <ul>
-              {r.ingredients.map((i) => (
-                <li key={i.name}>
+              {r.ingredients.map((i, idx) => (
+                <li key={idx}>
                   <span>{i.name}</span>
                   <b>
-                    {fmtQty(i.qty * scale)}
-                    {i.unit ? " " + i.unit : ""}
+                    {i.qty === null ? "" : fmtQty(i.qty * scale)}
+                    {i.qty !== null && i.unit ? " " + i.unit : ""}
                   </b>
                 </li>
               ))}
@@ -183,9 +193,9 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
 
 /** From the calendar: pick a recipe for one slot on one day. */
 function SlotPicker({ iso, slot }: { iso: string; slot: "breakfast" | "main" | "salad" }) {
-  const { plan, chooseMeal } = useApp();
+  const { plan, chooseMeal, recipeById, familyRecipes } = useApp();
   const existing = plan[iso]?.[slot];
-  const list = slotRecipes(slot);
+  const list = slotRecipes(familyRecipes, slot);
   return (
     <Backdrop labelledBy="pickTitle">
       <div className="sheet">
@@ -193,12 +203,12 @@ function SlotPicker({ iso, slot }: { iso: string; slot: "breakfast" | "main" | "
         <h2 id="pickTitle">{SLOT_LABEL[slot] + ": " + fmtDayLabel(parseIso(iso))}</h2>
         <p className="sub">
           {existing
-            ? "This slot already has “" + recipeById(existing.recipe)!.title + "”. Picking a different recipe will ask before replacing it."
+            ? "This slot already has “" + (recipeById(existing.recipe)?.title ?? "a meal") + "”. Picking a different recipe will ask before replacing it."
             : "Pick a recipe for the " + SLOT_LABEL[slot].toLowerCase() + " slot:"}
         </p>
         <div className="pick-list">
           {list.map((r) => (
-            <button key={r.id} className="pick" onClick={() => chooseMeal(iso, slot, r.id, r.servings)}>
+            <button key={r.id} className="pick" onClick={() => chooseMeal(iso, slot, r.id, r.servings ?? 4)}>
               <span>
                 <b>{r.title}</b>
                 {r.incomplete && (
@@ -208,12 +218,16 @@ function SlotPicker({ iso, slot }: { iso: string; slot: "breakfast" | "main" | "
                   </>
                 )}
                 <br />
-                <span>{r.collection + " · " + r.cuisine}</span>
+                <span>{[r.collection, r.cuisine].filter(Boolean).join(" · ")}</span>
               </span>
-              <span>{r.minutes} min</span>
+              <span>{r.minutes ? r.minutes + " min" : ""}</span>
             </button>
           ))}
-          {!list.length && <p style={{ color: "var(--muted)" }}>No recipes in this collection yet.</p>}
+          {!list.length && (
+            <p style={{ color: "var(--muted)" }}>
+              {"No " + SLOT_LABEL[slot].toLowerCase() + " recipes in this family's book yet."}
+            </p>
+          )}
         </div>
       </div>
     </Backdrop>
@@ -223,8 +237,9 @@ function SlotPicker({ iso, slot }: { iso: string; slot: "breakfast" | "main" | "
 /** From a recipe card or the recipe pop-up: choose a day in the month on show.
  *  The recipe lands in its natural slot (breakfast recipes in breakfast, and so on). */
 function DayPicker({ recipeId, servings }: { recipeId: string; servings?: number }) {
-  const { plan, chooseMeal, viewYear, viewMonth } = useApp();
-  const r0 = recipeById(recipeId)!;
+  const { plan, chooseMeal, viewYear, viewMonth, recipeById } = useApp();
+  const r0 = recipeById(recipeId);
+  if (!r0) return null;
   const slot = defaultSlotFor(r0);
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   return (
@@ -242,11 +257,11 @@ function DayPicker({ recipeId, servings }: { recipeId: string; servings?: number
             const iso = isoOf(date);
             const cur = plan[iso]?.[slot];
             return (
-              <button key={iso} className="pick" onClick={() => chooseMeal(iso, slot, recipeId, servings || r0.servings)}>
+              <button key={iso} className="pick" onClick={() => chooseMeal(iso, slot, recipeId, servings || r0.servings || 4)}>
                 <span>
                   <b>{DOW_NAMES[date.getDay()].slice(0, 3) + " " + (i + 1)}</b>
                 </span>
-                <span>{cur ? recipeById(cur.recipe)!.title : SLOT_LABEL[slot] + " slot empty"}</span>
+                <span>{cur ? (recipeById(cur.recipe)?.title ?? "Planned") : SLOT_LABEL[slot] + " slot empty"}</span>
               </button>
             );
           })}
@@ -257,7 +272,7 @@ function DayPicker({ recipeId, servings }: { recipeId: string; servings?: number
 }
 
 function ConfirmReplace() {
-  const { overlay, plan, closeOverlays, confirmReplace } = useApp();
+  const { overlay, plan, closeOverlays, confirmReplace, recipeById } = useApp();
   if (overlay?.kind !== "confirm") return null;
   const existing = plan[overlay.iso]?.[overlay.slot];
   return (
@@ -265,9 +280,9 @@ function ConfirmReplace() {
       <div className="sheet" style={{ maxWidth: 440 }}>
         <h2 id="confirmTitle">Replace this meal?</h2>
         <p className="sub">
-          {fmtDayLabel(parseIso(overlay.iso)) + " already has “" + (existing ? recipeById(existing.recipe)!.title : "") +
+          {fmtDayLabel(parseIso(overlay.iso)) + " already has “" + (existing ? (recipeById(existing.recipe)?.title ?? "a meal") : "") +
             "” in the " + SLOT_LABEL[overlay.slot].toLowerCase() + " slot. Replace it with “" +
-            recipeById(overlay.recipe)!.title + "”?"}
+            (recipeById(overlay.recipe)?.title ?? "this recipe") + "”?"}
         </p>
         <div className="confirm-actions">
           <button className="btn" onClick={closeOverlays} autoFocus>

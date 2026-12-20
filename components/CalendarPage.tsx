@@ -3,10 +3,11 @@
 // Meal planner: a week (or a month) of three slots a day: breakfast, main and salad.
 import Image from "next/image";
 import { useState } from "react";
-import { recipeById, SLOTS } from "@/lib/data";
-import { addDays, DOW_NAMES, fmtDayLabel, fmtShort, isoOf, mondayOf, MONTH_NAMES, TODAY } from "@/lib/dates";
+import { SLOTS } from "@/lib/data";
+import { addDays, DOW_NAMES, fmtDayLabel, fmtShort, isoOf, mondayOf, MONTH_NAMES } from "@/lib/dates";
 import type { SlotKey } from "@/lib/types";
 import { useApp } from "./AppState";
+import { Gate } from "./Gate";
 
 function weekRange(start: Date): string {
   const end = addDays(start, 6);
@@ -15,34 +16,26 @@ function weekRange(start: Date): string {
 }
 
 export function CalendarPage() {
-  const { plan, setPlan, viewYear, viewMonth, setView, calView, setCalView, weekStart, setWeekStart, setOverlay, toast } = useApp();
+  return (
+    <Gate page="planner">
+      <Planner />
+    </Gate>
+  );
+}
+
+function Planner() {
+  const {
+    plan, viewYear, viewMonth, setView, calView, setCalView, weekStart, setWeekStart, setOverlay, today, recipeById,
+    changeServings, removeMeal, me, partners,
+  } = useApp();
+  const TODAY = today;
   const todayIso = isoOf(TODAY);
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   // On phones the week shows one day at a time: today if it is in this week, else Monday.
   const [picked, setPicked] = useState<string | null>(null);
   const selectedIso = picked && days.some((d) => isoOf(d) === picked) ? picked : days.some((d) => isoOf(d) === todayIso) ? todayIso : isoOf(days[0]);
 
-  function changeServings(iso: string, slot: SlotKey, delta: number) {
-    setPlan((p) => {
-      const en = p[iso]?.[slot];
-      if (!en) return p;
-      const servings = en.servings + delta;
-      if (servings < 1 || servings > 12) return p;
-      return { ...p, [iso]: { ...p[iso], [slot]: { ...en, servings } } };
-    });
-  }
-
-  function remove(iso: string, slot: SlotKey) {
-    const title = recipeById(plan[iso]![slot]!.recipe)!.title;
-    setPlan((p) => {
-      const day = { ...p[iso] };
-      delete day[slot];
-      const next = { ...p, [iso]: day };
-      if (!Object.keys(day).length) delete next[iso];
-      return next;
-    });
-    toast(title + " removed. Grocery list updated.");
-  }
+  const remove = removeMeal;
 
   /** One slot: the planned meal with its controls, or an "+ Add" button. A plain function, not a
    *  component, so the buttons are not rebuilt on every change and keep keyboard focus. */
@@ -106,10 +99,17 @@ export function CalendarPage() {
           </p>
         </div>
       </div>
-      <div className="try-note">
-        <b>Try it:</b> tap <b>+ Add</b> on any empty slot, change the servings on a planned meal, or pick a new recipe
-        for a slot that is already filled. The app asks before it replaces a meal, and names both recipes.
-      </div>
+      {partners.length > 0 && (
+        <p className="synced-note">
+          {"Synced with " + partners.join(" and ") + ": you all see and change this planner and its grocery list."}
+        </p>
+      )}
+      {me?.isGuest && (
+        <div className="try-note">
+          <b>Try it:</b> tap <b>+ Add</b> on any empty slot, change the servings on a planned meal, or pick a new recipe
+          for a slot that is already filled. The app asks before it replaces a meal, and names both recipes.
+        </div>
+      )}
 
       <div className="plan-bar">
         <div className="seg" role="group" aria-label="View">

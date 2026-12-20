@@ -1,17 +1,33 @@
 "use client";
 
 // Grocery list for one Monday-to-Sunday week, built from the meal calendar, plus purchase history.
-import { HISTORY } from "@/lib/data";
-import { isoOf, parseIso, WEEK_OPTIONS, weekLabel } from "@/lib/dates";
-import { CATEGORY_ORDER, fmtQty, groceryData, groceryText, plannedMealCount } from "@/lib/grocery";
-import { freshPlan, useApp } from "./AppState";
+import { useState } from "react";
+import { isoOf, parseIso, weekLabel, weekOptions } from "@/lib/dates";
+import { CATEGORY_ORDER, fmtQty, groceryData, groceryText, pastLists, plannedMealCount } from "@/lib/grocery";
+import { useApp } from "./AppState";
+import { Gate } from "./Gate";
 
 export function GroceriesPage() {
-  const {
-    plan, setPlan, doneItems, setDoneItems, homeItems, setHomeItems, groceryWeek, setGroceryWeek, toast,
-  } = useApp();
+  return (
+    <Gate page="groceries">
+      <Groceries />
+    </Gate>
+  );
+}
 
-  const cats = groceryData(plan, groceryWeek);
+function Groceries() {
+  const {
+    plan, marks, groceryWeek, setGroceryWeek, toast, today, recipeById, toggleDone, toggleHome, clearTicked, resetPlanner, me,
+  } = useApp();
+  const [resetting, setResetting] = useState(false);
+  const WEEK_OPTIONS = weekOptions(today);
+  const wk = isoOf(groceryWeek);
+  const weekMarks = marks[wk] ?? {};
+  const doneItems: Record<string, boolean> = Object.fromEntries(Object.entries(weekMarks).map(([k, v]) => [k, v.done]));
+  const homeItems: Record<string, boolean> = Object.fromEntries(Object.entries(weekMarks).map(([k, v]) => [k, v.atHome]));
+  const history = pastLists(plan, marks, today, recipeById);
+
+  const cats = groceryData(plan, groceryWeek, recipeById);
   let total = 0, done = 0, atHome = 0;
   for (const c of CATEGORY_ORDER) {
     for (const it of cats[c] ?? []) {
@@ -29,7 +45,7 @@ export function GroceriesPage() {
   }
 
   function copyList() {
-    const txt = groceryText(plan, groceryWeek, homeItems);
+    const txt = groceryText(plan, groceryWeek, recipeById, (k) => !!homeItems[k]);
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(txt).then(
         () => toast("Grocery list copied."),
@@ -78,20 +94,22 @@ export function GroceriesPage() {
           )}
           <div className="groc-actions">
           <button className="btn primary block" onClick={copyList}>Copy list</button>
-          <button className="btn block" onClick={() => { setDoneItems({}); toast("Ticked items cleared."); }}>
+          <button className="btn block" onClick={() => clearTicked(wk)} disabled={!done}>
             Clear ticked
           </button>
-          <button
-            className="btn block"
-            onClick={() => {
-              setPlan(freshPlan());
-              setDoneItems({});
-              setHomeItems({});
-              toast("Planner reset to how it started.");
-            }}
-          >
-            Reset planner
-          </button>
+          {me?.isGuest && (
+            <button
+              className="btn block"
+              disabled={resetting}
+              onClick={async () => {
+                setResetting(true);
+                await resetPlanner();
+                setResetting(false);
+              }}
+            >
+              {resetting ? "Resetting…" : "Reset planner"}
+            </button>
+          )}
           </div>
 
         </aside>
@@ -112,7 +130,7 @@ export function GroceriesPage() {
                     <button
                       className={"gitem" + (isDone ? " done" : "")}
                       aria-pressed={isDone}
-                      onClick={() => setDoneItems((d) => ({ ...d, [it.key]: !d[it.key] }))}
+                      onClick={() => toggleDone(wk, it.key)}
                     >
                       <span className="box" aria-hidden="true">{isDone ? "✓" : ""}</span>
                       <span className="gtext">
@@ -128,7 +146,7 @@ export function GroceriesPage() {
                     <button
                       className="have-btn"
                       aria-pressed={isHome}
-                      onClick={() => setHomeItems((h) => ({ ...h, [it.key]: !h[it.key] }))}
+                      onClick={() => toggleHome(wk, it.key)}
                     >
                       {isHome ? "✓ Already have at home" : "Have it at home"}
                     </button>
@@ -141,19 +159,23 @@ export function GroceriesPage() {
             Nothing planned for this week yet. Add meals to the planner and your list will build itself here.
           </div>
         </div>
+          {history.length > 0 && (
           <div className="history">
           <h2>Past lists</h2>
-          {HISTORY.map((h) => (
+          {history.map((h) => (
             <details key={h.week}>
               <summary>{h.week}</summary>
               <p>{h.finished}</p>
               <p>Planned: {h.meals}</p>
-              <ul>
-                {h.bought.map((x) => <li key={x}>{x}</li>)}
-              </ul>
+              {h.bought.length > 0 && (
+                <ul>
+                  {h.bought.map((x) => <li key={x}>{x}</li>)}
+                </ul>
+              )}
             </details>
           ))}
         </div>
+          )}
         </div>
       </div>
     </section>

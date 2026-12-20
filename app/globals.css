@@ -382,3 +382,20 @@ body.no-scroll{overflow:hidden}
   .auth-card{padding:20px}
   .family-forms{grid-template-columns:1fr}
 }
+
+/* ---------- Signed-out welcome, loading notes, guest button, family picker ---------- */
+.gate-note{padding:48px 0;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.gate-note p{margin:0;color:var(--muted);font-size:1.05rem}
+.welcome-actions{display:flex;flex-direction:column;gap:10px;margin-top:22px;max-width:460px}
+.welcome-links{display:flex;gap:10px;flex-wrap:wrap}
+.welcome-links .btn{flex:1}
+.guest-btn{width:100%;min-height:3.1rem;font-size:1rem}
+.offers{list-style:none;margin:40px 0 8px;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.offers li{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+.offers h2{margin:0 0 6px;font-size:1.2rem}
+.offers p{margin:0;color:var(--muted)}
+.family-pick{max-width:320px;margin:0 0 16px}
+.synced-note{margin:0 0 12px;color:var(--green);font-weight:600}
+.empty p{margin:0 0 12px}
+.empty p:last-child{margin-bottom:0}
+@media (max-width:860px){.offers{grid-template-columns:1fr}}
