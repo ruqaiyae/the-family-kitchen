@@ -5,8 +5,8 @@ A home for the recipes a family actually cooks: organised into collections, sear
 ## What it does today
 
 - **Recipes:** 28 recipes, searchable by name or ingredient, filterable by collection, cuisine and "Healthy only". Each recipe opens with ingredients that scale to the number of servings.
-- **Meal calendar:** a month view with three slots a day (breakfast, main and salad). Add, change or remove meals and set servings. The app asks before it replaces a meal.
-- **Groceries:** a Monday-to-Sunday list built from the calendar. Amounts scale with servings, the same ingredient from different recipes is combined into one line, and every line names the recipes it is for. Tick items off, mark what you already have at home, and copy the list.
+- **Meal planner:** a week view (or a month view) with three slots a day (breakfast, main and salad). Add, change or remove meals and set servings. The app asks before it replaces a meal.
+- **Groceries:** a Monday-to-Sunday list built from the meal planner. Amounts scale with servings, the same ingredient from different recipes is combined into one line, and every line names the recipes it is for. Tick items off, mark what you already have at home, and copy the list.
 - **Incomplete recipes:** a recipe with missing amounts is marked "Incomplete", and its ingredients appear on the grocery list by name only, never with guessed amounts.
 
 ## What is coming next
@@ -38,7 +38,7 @@ Then open http://localhost:3000.
 
 | Folder | What is in it |
 |---|---|
-| `app/` | The three pages (Home, Meal Calendar, Groceries) and the shared layout |
+| `app/` | The three pages (Recipes, Meal planner, Groceries) and the shared layout |
 | `components/` | The pieces each page is built from, the pop-ups, and the shared app state |
 | `lib/` | Recipe data, dates, and the grocery list logic |
 | `images/recipes/` | Recipe photos |
