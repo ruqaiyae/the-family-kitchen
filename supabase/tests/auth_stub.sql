@@ -1,0 +1,9 @@
+-- Stand-in for Supabase's auth schema and roles, so the access-rule tests run on a plain local Postgres.
+-- Minimal stand-in for Supabase's auth schema and roles
+create role anon nologin; create role authenticated nologin;
+create schema auth; create schema extensions;
+grant usage on schema public, auth to anon, authenticated;
+create table auth.users (id uuid primary key, email text, is_anonymous boolean default false, raw_user_meta_data jsonb default '{}');
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('sub', current_setting('request.jwt.claim.sub', true), 'is_anonymous', coalesce(nullif(current_setting('request.jwt.claim.is_anonymous', true),''),'false')::boolean) $$;
+grant execute on function auth.uid(), auth.jwt() to anon, authenticated;
