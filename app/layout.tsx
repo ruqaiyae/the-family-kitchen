@@ -19,7 +19,14 @@ const lora = Lora({
   variable: "--font-lora",
 });
 
+// The site's public address, so link previews point to the right place. On Vercel this
+// comes from VERCEL_PROJECT_PRODUCTION_URL, which Vercel sets for every project.
+const siteUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  : "http://localhost:3000";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "The Family Kitchen",
   description:
     "A home for the recipes a family actually cooks, organised into collections, searchable in seconds, and ready to turn into a week of dinners and one grocery list.",
