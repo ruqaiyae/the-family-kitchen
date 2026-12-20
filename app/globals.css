@@ -8,7 +8,7 @@
 :root{
   --bg:#FFF8F0; --surface:#FFFFFF; --surface2:#FDF0E2; --ink:#2C2118; --muted:#6F5D4E;
   --line:#EBD9C6; --accent:#B94A24; --accent-ink:#FFFFFF; --green:#2E5E3B; --green-bg:#E7F0E4;
-  --gold:#C98A1B; --gold-bg:#FBF0D3; --chip:#F6E8D8; --shadow:0 10px 30px rgba(90,50,20,.10);
+  --gold:#8C5C0A; --gold-bg:#FBF0D3; --chip:#F6E8D8; --shadow:0 10px 30px rgba(90,50,20,.10);
   --radius:16px;
 }
 @media (prefers-color-scheme: dark){
@@ -185,3 +185,31 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding-top:18px;color:v
 
 /* Added in the rebuild: page links in the header are links, not buttons. */
 nav.pages a{text-decoration:none}
+
+/* ---------- Accessibility and phone fixes (added after the rebuild) ---------- */
+/* --gold above was #C98A1B. It is darker now so gold text passes the 4.5:1 contrast minimum. */
+
+/* Bigger tap targets on the calendar: servings buttons and Change / Remove.
+   The original rule ".slot .slot-meta button" also caught Change and Remove and squeezed them into
+   22px circles, so those two get their own text-button style here. */
+.slot .slot-meta button:not(.slot-x){width:28px;height:28px;min-height:28px}
+.slot .slot-meta .slot-x{width:auto;height:auto;min-height:28px;padding:4px 3px;border:none;background:none;border-radius:6px;color:var(--accent);font-size:.72rem}
+@media(max-width:860px){
+  .slot .slot-meta button:not(.slot-x){width:40px;height:40px;min-height:40px;font-size:1rem}
+  .slot .slot-meta .slot-x{min-height:40px;padding:8px 10px;font-size:.85rem}
+  .have-btn{min-height:2.25rem;padding:6px 12px}
+}
+
+/* While a pop-up is open the page behind it does not scroll. */
+body.no-scroll{overflow:hidden}
+
+/* Phones: the page links move to a tab bar at the bottom, so the header stays on one line. */
+@media(max-width:640px){
+  nav.pages{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(90,50,20,.08)}
+  .site-head.shrunk nav.pages{margin-top:0}
+  nav.pages a{justify-content:center;padding:10px 4px;min-height:2.75rem;font-size:.85rem;text-align:center;white-space:nowrap}
+  .wrap{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  .to-top{bottom:calc(84px + env(safe-area-inset-bottom))}
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+}
