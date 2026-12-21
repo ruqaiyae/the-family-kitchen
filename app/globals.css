@@ -431,3 +431,5 @@ body.no-scroll{overflow:hidden}
 .prose-page ul{padding-left:1.2em;margin:0;display:flex;flex-direction:column;gap:6px}
 .prose-page a{color:var(--green);font-weight:600}
 footer a{color:var(--green);font-weight:600}
+.turnstile:empty{display:none}
+.turnstile{min-height:0}

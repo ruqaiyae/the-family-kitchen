@@ -9,6 +9,13 @@ import { createClient } from "@/lib/supabase/server";
 export type AuthState = { error?: string; field?: "name" | "email" | "password" | "confirm"; sent?: string; values?: { name?: string; email?: string } } | undefined;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ROBOT = "The check that you're not a robot didn't go through. Please try again.";
+
+// The bot check's token from the form (see components/Turnstile.tsx). Supabase verifies it.
+function captcha(formData: FormData) {
+  const v = formData.get("captchaToken");
+  return typeof v === "string" && v ? v : undefined;
+}
 
 function text(formData: FormData, key: string) {
   const v = formData.get(key);
@@ -25,8 +32,9 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
   if (!password) return { error: "Enter your password.", field: "password", values };
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken: captcha(formData) } });
   if (error) {
+    if (error.code === "captcha_failed") return { error: ROBOT, values };
     if (error.code === "email_not_confirmed") {
       return { error: "Confirm your email first. Open the link in the email we sent you, then sign in.", values };
     }
@@ -57,9 +65,14 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { data: { full_name: name }, emailRedirectTo: `${origin}/auth/confirm?next=${encodeURIComponent(next)}` },
+    options: {
+      data: { full_name: name },
+      emailRedirectTo: `${origin}/auth/confirm?next=${encodeURIComponent(next)}`,
+      captchaToken: captcha(formData),
+    },
   });
   if (error) {
+    if (error.code === "captcha_failed") return { error: ROBOT, values };
     if (error.code === "user_already_exists") return { error: "There's already an account with this email. Sign in instead.", values };
     if (error.code === "weak_password") return { error: "Choose a stronger password: longer, and harder to guess.", field: "password", values };
     if (error.status === 429) return { error: "Too many sign-ups just now. Wait a few minutes, then try again.", values };
@@ -90,7 +103,9 @@ export async function requestPasswordReset(_prev: AuthState, formData: FormData)
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${origin}/auth/confirm?next=/reset-password`,
+    captchaToken: captcha(formData),
   });
+  if (error?.code === "captcha_failed") return { error: ROBOT, values: { email } };
   if (error?.status === 429) {
     return { error: "Too many reset emails just now. Wait a few minutes, then try again.", values: { email } };
   }

@@ -37,7 +37,7 @@ type AppState = {
   plan: Plan;
   marks: Marks;
   reload: () => Promise<void>;
-  startGuest: () => Promise<void>;
+  startGuest: (captchaToken?: string) => Promise<void>;
   guestStarting: boolean;
   guestError: string | null;
 
@@ -305,11 +305,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
   }, [dateNow, reload, toast]);
 
-  const startGuest = useCallback(async () => {
+  const startGuest = useCallback(async (captchaToken?: string) => {
     setGuestStarting(true);
     setGuestError(null);
     try {
-      await db.startGuest(isoOf(dateNow()));
+      await db.startGuest(isoOf(dateNow()), captchaToken);
       setStatus("loading");
       await reload();
       router.push("/");
@@ -317,7 +317,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setGuestError(
         e instanceof db.KitchenError && e.message === "busy"
           ? "Lots of guests just now. Please wait a few minutes and try again."
-          : "Opening the guest kitchen didn't work just now. Please try again.",
+          : e instanceof db.KitchenError && e.message === "robot"
+            ? "The check that you're not a robot didn't go through. Please try again."
+            : "Opening the guest kitchen didn't work just now. Please try again.",
       );
     } finally {
       setGuestStarting(false);

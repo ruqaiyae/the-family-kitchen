@@ -122,12 +122,12 @@ export async function loadKitchen(): Promise<Kitchen | null> {
 }
 
 /** "Explore as a guest": sign in as a temporary guest and make their copy of The Carter Family. */
-export async function startGuest(localToday: string): Promise<void> {
+export async function startGuest(localToday: string, captchaToken?: string): Promise<void> {
   const supabase = createClient();
   const { data } = await supabase.auth.getSession();
   if (!data.session?.user?.is_anonymous) {
-    const { error } = await supabase.auth.signInAnonymously();
-    if (error) throw new KitchenError(error.status === 429 ? "busy" : error.message);
+    const { error } = await supabase.auth.signInAnonymously({ options: { captchaToken } });
+    if (error) throw new KitchenError(error.status === 429 ? "busy" : error.code === "captcha_failed" ? "robot" : error.message);
   }
   const { error } = await supabase.rpc("start_guest_copy", { local_today: localToday });
   if (error) throw new KitchenError(error.message);

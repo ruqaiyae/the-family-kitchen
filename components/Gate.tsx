@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import heroImg from "@/images/recipes/chicken-biryani.jpg";
 import { useApp } from "./AppState";
+import { TurnstileNote, useTurnstile } from "./Turnstile";
 
 export function Gate({ page, children }: { page: "home" | "planner" | "groceries"; children: React.ReactNode }) {
   const { status, reload } = useApp();
@@ -32,11 +33,23 @@ export function Gate({ page, children }: { page: "home" | "planner" | "groceries
 
 function GuestButton() {
   const { startGuest, guestStarting, guestError } = useApp();
+  // Guest visits make a real (temporary) account, so they get the bot check too.
+  const bot = useTurnstile("guest");
   return (
     <>
-      <button className="btn primary guest-btn" onClick={() => void startGuest()} disabled={guestStarting}>
+      <button
+        className="btn primary guest-btn"
+        onClick={() => {
+          const token = bot.token || undefined;
+          bot.reset();
+          void startGuest(token);
+        }}
+        disabled={guestStarting || !bot.ready}
+      >
         {guestStarting ? "Opening the guest kitchen…" : "Explore as a guest. No sign up needed."}
       </button>
+      {bot.widget}
+      <TurnstileNote failed={bot.failed} />
       <p className="form-error" role="alert">{guestError ?? ""}</p>
     </>
   );

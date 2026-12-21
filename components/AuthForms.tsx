@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
+import { TurnstileNote, useTurnstile } from "./Turnstile";
 import { requestPasswordReset, setNewPassword, signIn, signInWithGoogle, signUp, type AuthState } from "@/app/auth/actions";
 
 function ErrorNote({ state }: { state: AuthState }) {
@@ -20,11 +21,12 @@ export function SignInForm() {
   const expired = params.get("link") === "expired";
   const googleFailed = params.get("google") === "failed";
   const [state, action, pending] = useActionState(signIn, undefined);
+  const bot = useTurnstile("sign_in");
   const invalid = (f: string) => (state?.field === f ? true : undefined);
 
   return (
     <>
-    <form action={action} className="auth-form" noValidate>
+    <form action={action} className="auth-form" noValidate onSubmit={() => setTimeout(bot.reset, 0)}>
       {expired && !state && (
         <p className="form-note" role="status">
           That link has expired or was already used. Sign in below, or make an account again.
@@ -43,8 +45,11 @@ export function SignInForm() {
         <input name="password" type="password" autoComplete="current-password" required aria-invalid={invalid("password")} />
         <Link className="hint-link" href="/forgot-password">Forgot your password?</Link>
       </label>
+      <input type="hidden" name="captchaToken" value={bot.token} />
+      {bot.widget}
+      <TurnstileNote failed={bot.failed} />
       <ErrorNote state={state} />
-      <button className="btn primary block" type="submit" disabled={pending}>
+      <button className="btn primary block" type="submit" disabled={pending || !bot.ready}>
         {pending ? "Signing in…" : "Sign in"}
       </button>
     </form>
@@ -60,6 +65,7 @@ export function SignUpForm() {
   const params = useSearchParams();
   const next = params.get("next") ?? "";
   const [state, action, pending] = useActionState(signUp, undefined);
+  const bot = useTurnstile("sign_up");
   const invalid = (f: string) => (state?.field === f ? true : undefined);
 
   if (state?.sent) {
@@ -76,7 +82,7 @@ export function SignUpForm() {
 
   return (
     <>
-    <form action={action} className="auth-form" noValidate>
+    <form action={action} className="auth-form" noValidate onSubmit={() => setTimeout(bot.reset, 0)}>
       {next && <input type="hidden" name="next" value={next} />}
       <label className="field">
         Your name
@@ -99,8 +105,11 @@ export function SignUpForm() {
         />
         <span id="pw-hint" className="hint">At least 8 characters.</span>
       </label>
+      <input type="hidden" name="captchaToken" value={bot.token} />
+      {bot.widget}
+      <TurnstileNote failed={bot.failed} />
       <ErrorNote state={state} />
-      <button className="btn primary block" type="submit" disabled={pending}>
+      <button className="btn primary block" type="submit" disabled={pending || !bot.ready}>
         {pending ? "Making your account…" : "Make my account"}
       </button>
     </form>
@@ -116,6 +125,7 @@ export function ForgotPasswordForm() {
   const params = useSearchParams();
   const expired = params.get("link") === "expired";
   const [state, action, pending] = useActionState(requestPasswordReset, undefined);
+  const bot = useTurnstile("reset");
 
   if (state?.sent) {
     return (
@@ -130,7 +140,7 @@ export function ForgotPasswordForm() {
     );
   }
   return (
-    <form action={action} className="auth-form" noValidate>
+    <form action={action} className="auth-form" noValidate onSubmit={() => setTimeout(bot.reset, 0)}>
       {expired && !state && (
         <p className="form-note" role="status">That reset link has expired or was already used. Ask for a new one below.</p>
       )}
@@ -138,8 +148,11 @@ export function ForgotPasswordForm() {
         Email
         <input name="email" type="email" autoComplete="email" required defaultValue={state?.values?.email} aria-invalid={state?.field === "email" ? true : undefined} />
       </label>
+      <input type="hidden" name="captchaToken" value={bot.token} />
+      {bot.widget}
+      <TurnstileNote failed={bot.failed} />
       <ErrorNote state={state} />
-      <button className="btn primary block" type="submit" disabled={pending}>
+      <button className="btn primary block" type="submit" disabled={pending || !bot.ready}>
         {pending ? "Sending…" : "Email me a reset link"}
       </button>
       <p className="auth-switch">
