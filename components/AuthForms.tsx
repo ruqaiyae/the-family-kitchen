@@ -73,7 +73,7 @@ export function SignUpForm() {
       <div className="auth-form" role="status">
         <h2>Check your email</h2>
         <p>
-          We sent a link to <strong>{state.sent}</strong>. Open it on this device to finish making your account.
+          We sent a link to <strong>{state.sent}</strong>. Open it to finish making your account.
         </p>
         <p className="muted-note">No email after a few minutes? Check your spam folder.</p>
       </div>
@@ -133,7 +133,7 @@ export function ForgotPasswordForm() {
         <h2>Check your email</h2>
         <p>
           If there&apos;s an account for <strong>{state.sent}</strong>, we&apos;ve sent it a link to choose a new
-          password. Open it on this device.
+          password.
         </p>
         <p className="muted-note">No email after a few minutes? Check your spam folder.</p>
       </div>
