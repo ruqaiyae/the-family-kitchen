@@ -57,7 +57,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 list, all in one place.
               </p>
               <p>
-                <Link href="/privacy">Privacy</Link>
+                <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link>
               </p>
             </footer>
           </div>
