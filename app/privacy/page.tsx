@@ -81,7 +81,8 @@ export default function Page() {
 
       <h2>Deleting your information</h2>
       <p>
-        To have your account deleted, or to be taken out of a family, ask on the{" "}
+        You can leave a family from the families page. If you&apos;re the last person in it, the family and its recipes
+        are deleted. To have your whole account deleted, ask on the{" "}
         <a href={REPO_ISSUES} target="_blank" rel="noopener noreferrer">
           project&apos;s GitHub page
         </a>{" "}

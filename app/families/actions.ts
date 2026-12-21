@@ -105,3 +105,11 @@ export async function stopSync() {
   const { error } = await supabase.rpc("leave_sync");
   back(error ? "failed" : "stopped");
 }
+
+// Leave a family. The database moves ownership on, or deletes the family if nobody is left.
+export async function leaveFamily(formData: FormData) {
+  const familyId = String(formData.get("family") ?? "");
+  const { supabase } = await signedIn();
+  const { error } = await supabase.rpc("leave_family", { fid: familyId });
+  redirect(error ? "/families?left=failed" : "/families?left=1");
+}

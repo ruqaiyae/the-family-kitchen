@@ -433,3 +433,8 @@ body.no-scroll{overflow:hidden}
 footer a{color:var(--green);font-weight:600}
 .turnstile:empty{display:none}
 .turnstile{min-height:0}
+.leave-family{font-size:.92rem}
+.leave-family summary{cursor:pointer;color:var(--muted);font-weight:600;width:fit-content}
+.leave-body{margin-top:10px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.leave-body ul{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px;color:var(--muted)}
+.btn.danger{color:var(--clay);border-color:var(--clay)}

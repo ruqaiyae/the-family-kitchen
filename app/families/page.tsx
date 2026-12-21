@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { acceptSync, askToSync, cancelSync, declineSync, stopSync } from "./actions";
+import { acceptSync, askToSync, cancelSync, declineSync, leaveFamily, stopSync } from "./actions";
 import { FamilyForms } from "./forms-section";
 import { InviteLink } from "@/components/FamilyForms";
 import { getCurrentUser } from "@/lib/auth";
@@ -45,7 +45,7 @@ async function Families({ searchParams }: { searchParams: PageProps<"/families">
 
   const supabase = await createClient();
   const [fams, members, planner, requests] = await Promise.all([
-    supabase.from("family_members").select("role, joined_at, families(id, name)").eq("user_id", user.id).order("joined_at"),
+    supabase.from("family_members").select("role, joined_at, families(id, name, is_sample)").eq("user_id", user.id).order("joined_at"),
     supabase.from("family_members").select("family_id, user_id, placeholder_name, role, profiles(display_name)").order("joined_at"),
     supabase.from("planner_members").select("user_id, placeholder_name, profiles(display_name)"),
     supabase
@@ -56,7 +56,7 @@ async function Families({ searchParams }: { searchParams: PageProps<"/families">
   ]);
   const error = fams.error ?? members.error ?? planner.error ?? requests.error;
 
-  type FamRow = { role: string; families: { id: string; name: string } | null };
+  type FamRow = { role: string; families: { id: string; name: string; is_sample: boolean } | null };
   const families = ((fams.data ?? []) as unknown as FamRow[]).flatMap((r) => (r.families ? [{ ...r.families, role: r.role }] : []));
   const memberRows = (members.data ?? []) as unknown as MemberRow[];
   const nameOf = (m: { placeholder_name: string | null; profiles: { display_name: string } | null }) =>
@@ -96,6 +96,8 @@ async function Families({ searchParams }: { searchParams: PageProps<"/families">
       </header>
 
       {params.started === "1" && <p className="form-note" role="status">Your family is ready. Its recipe book starts empty. Invite people with the button below.</p>}
+      {params.left === "1" && <p className="form-note" role="status">You&apos;ve left the family.</p>}
+      {params.left === "failed" && <p className="form-error" role="alert">Leaving didn&apos;t work just now. Refresh the page and try again.</p>}
       {params.joined === "1" && <p className="form-note" role="status">You&apos;re in. The family&apos;s recipes are shared with you now.</p>}
       {error && <p className="form-error" role="alert">Some of this page didn&apos;t load just now. Refresh the page to try again.</p>}
 
@@ -113,6 +115,14 @@ async function Families({ searchParams }: { searchParams: PageProps<"/families">
                   {people.map((m) => (m.user_id === user.id ? "You" : nameOf(m)) + (m.role === "owner" ? " (owner)" : "")).join(", ")}
                 </p>
                 {f.role === "owner" && !user.isGuest && <InviteLink familyId={f.id} familyName={f.name} />}
+                {!user.isGuest && !f.is_sample && (
+                  <LeaveFamily
+                    familyId={f.id}
+                    familyName={f.name}
+                    owner={f.role === "owner"}
+                    others={people.filter((m) => m.user_id && m.user_id !== user.id).length}
+                  />
+                )}
               </li>
             );
           })}
@@ -193,5 +203,40 @@ async function Families({ searchParams }: { searchParams: PageProps<"/families">
 
       <FamilyForms isGuest={user.isGuest} />
     </>
+  );
+}
+
+/** Leave a family, after saying plainly what happens. Opens on click, so it's never one tap by accident. */
+function LeaveFamily({ familyId, familyName, owner, others }: { familyId: string; familyName: string; owner: boolean; others: number }) {
+  const last = others === 0;
+  return (
+    <details className="leave-family">
+      <summary>Leave this family</summary>
+      <div className="leave-body">
+        <ul>
+          {last ? (
+            <li>
+              <strong>You&apos;re the only one in {familyName}, so leaving deletes the family and all its recipes.</strong>{" "}
+              This can&apos;t be undone.
+            </li>
+          ) : (
+            <>
+              <li>You&apos;ll stop seeing {familyName}&apos;s recipes. Recipes you added stay with the family.</li>
+              {owner && <li>The person who has been in the family longest becomes its owner.</li>}
+            </>
+          )}
+          <li>
+            Meals from this family&apos;s recipes come off your meal planner, unless someone you share your planner with
+            is still in the family.
+          </li>
+        </ul>
+        <form action={leaveFamily}>
+          <input type="hidden" name="family" value={familyId} />
+          <button className="btn small danger" type="submit">
+            {last ? `Delete ${familyName} and leave` : `Leave ${familyName}`}
+          </button>
+        </form>
+      </div>
+    </details>
   );
 }
