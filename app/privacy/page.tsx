@@ -1,0 +1,96 @@
+// What the app keeps and why. Keep this true: update it whenever the app starts keeping
+// something new (for example, when adding recipes from files or links arrives).
+import type { Metadata } from "next";
+import Link from "next/link";
+
+export const metadata: Metadata = { title: "Privacy · The Family Kitchen" };
+
+const REPO_ISSUES = "https://github.com/ruqaiyae/the-family-kitchen/issues";
+
+export default function Page() {
+  return (
+    <main className="auth-page wide prose-page">
+      <p className="eyebrow">Last updated December 21, 2026</p>
+      <h1>Privacy</h1>
+      <p className="lede">
+        The Family Kitchen keeps only what it needs to show you your family&apos;s recipes, your meal planner and your
+        grocery list. It has no ads and no tracking, and it doesn&apos;t sell or share your information.
+      </p>
+
+      <h2>What the app keeps</h2>
+      <ul>
+        <li>
+          <strong>Your account:</strong> your name and email address. If you sign in with a password, it&apos;s stored
+          scrambled by our sign-in provider; nobody can read it.
+        </li>
+        <li>
+          <strong>Your families:</strong> the families you start or join, and who is in them.
+        </li>
+        <li>
+          <strong>Recipes and comments</strong> that you or your family members add.
+        </li>
+        <li>
+          <strong>Your meal planner and grocery list:</strong> the meals you plan, the servings you set, and the items
+          you tick off or mark as already at home.
+        </li>
+        <li>
+          <strong>Planner sync requests</strong> between you and your family members.
+        </li>
+      </ul>
+
+      <h2>Who can see it</h2>
+      <ul>
+        <li>A family&apos;s recipes and comments are seen by the people in that family.</li>
+        <li>People in your families can see your name.</li>
+        <li>
+          Your meal planner and grocery list are yours alone, unless you sync them with someone. Then both of you see
+          and change them, until either of you stops syncing.
+        </li>
+        <li>People who aren&apos;t signed in can&apos;t see anything you keep here.</li>
+      </ul>
+
+      <h2>Signing in with Google</h2>
+      <p>
+        If you choose Continue with Google, Google tells us your name, email address and profile picture. The app uses
+        your name and email address to make your account. It doesn&apos;t get your Google password or anything else from
+        your Google account.
+      </p>
+
+      <h2>Guest visits</h2>
+      <p>
+        Explore as a guest gives you a temporary account and your own copy of a sample family. Nobody else sees it. The
+        guest account and everything in it is deleted automatically after 24 hours.
+      </p>
+
+      <h2>What&apos;s kept in your browser</h2>
+      <p>
+        A sign-in cookie keeps you signed in. Your browser also remembers which family you last looked at, so the app
+        opens on it next time. There are no advertising or analytics cookies.
+      </p>
+
+      <h2>Who runs the services behind the app</h2>
+      <ul>
+        <li>
+          <strong>Supabase</strong> stores the information above and handles signing in.
+        </li>
+        <li>
+          <strong>Vercel</strong> hosts the website and, like any web host, may keep basic server logs such as when a
+          page was requested.
+        </li>
+      </ul>
+
+      <h2>Deleting your information</h2>
+      <p>
+        To have your account deleted, or to be taken out of a family, ask on the{" "}
+        <a href={REPO_ISSUES} target="_blank" rel="noopener noreferrer">
+          project&apos;s GitHub page
+        </a>{" "}
+        and it will be deleted along with everything that belongs only to you.
+      </p>
+
+      <p className="muted-note">
+        <Link href="/">Back to The Family Kitchen</Link>
+      </p>
+    </main>
+  );
+}

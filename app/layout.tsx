@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Inter, Lora } from "next/font/google";
+import Link from "next/link";
 import { AppStateProvider } from "@/components/AppState";
 import { Overlays, Toast } from "@/components/Overlays";
 import { SiteHeader, ToTopButton } from "@/components/SiteHeader";
@@ -54,6 +55,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <p>
                 <strong>The Family Kitchen.</strong> The family&apos;s recipes, the week&apos;s dinners and one grocery
                 list, all in one place.
+              </p>
+              <p>
+                <Link href="/privacy">Privacy</Link>
               </p>
             </footer>
           </div>
