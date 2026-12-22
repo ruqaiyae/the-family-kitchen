@@ -29,11 +29,14 @@ create table public.cooked_dishes (
   title text not null,
   cuisine text,
   cooked_on date not null,
-  photo_path text unique check (char_length(photo_path) <= 300),
+  photo_path text check (char_length(photo_path) <= 300),
   created_at timestamptz not null default now(),
   check ((cook_id is null) <> (placeholder_name is null)),
   unique (cook_id, recipe_id, cooked_on)
 );
+-- One uploaded photo counts for one dish. (The guest family's sample photos ship with the site, as
+-- 'sample/...', and every guest's copy uses the same ones.)
+create unique index cooked_dishes_one_photo on public.cooked_dishes (photo_path) where photo_path not like 'sample/%';
 create index on public.cooked_dishes (family_id, cooked_on);
 create index on public.cooked_dishes (recipe_id);
 

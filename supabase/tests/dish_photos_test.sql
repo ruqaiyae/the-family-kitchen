@@ -18,7 +18,7 @@ create function pg_temp.pic(fam text, who text, n int) returns text language sql
 \set c 'cccccccc-0000-0000-0000-000000000003'
 \set g 'dddddddd-0000-0000-0000-000000000004'
 insert into auth.users (id, email) values (:'a','a@example.test'), (:'b','b@example.test'), (:'c','c@example.test');
-insert into auth.users (id, is_anonymous) values (:'g', true);
+insert into auth.users (id, is_anonymous) values (:'g', true), ('eeeeeeee-0000-0000-0000-000000000005', true);
 
 -- A and B share a family. C is a stranger.
 set role authenticated; select pg_temp.be(:'a');
@@ -137,7 +137,13 @@ select expect((select count(*) from storage.objects)=3, 'a guest can add 3 photo
 select expect_error(format('insert into storage.objects (bucket_id, name) values (''dish-photos'', %L)', pg_temp.pic(:'gfam', :'g', 4)), 'but not a fourth');
 select log_dish(id, current_date, pg_temp.pic(:'gfam', :'g', 1)) from recipes where sample_key='dal-tadka';
 select expect((select cover_dish is not null from recipes where sample_key='dal-tadka'), 'a guest''s photo becomes the cover of a recipe without one');
-select expect((select count(*) from family_scoreboard(:'gfam', current_date))=3, 'the sample family is on its scoreboard');
+select expect((select array_agg(name || ' ' || all_time order by name) from family_scoreboard(:'gfam', current_date))=array['Emily 3','Grandma Ruth 4','Guest 1'], 'the sample family is on its scoreboard');
+select expect((select count(*) from cooked_dishes d join planned_meals p on p.recipe_id=d.recipe_id and p.day=d.cooked_on where d.placeholder_name is not null)=7, 'every sample dish matches a dinner in the past planner');
+select expect((select count(*) from cooked_dishes where placeholder_name is not null and photo_path like 'sample/%')=7, 'every sample dish has its recipe''s photo');
+select start_guest_copy(current_date);
+select expect((select count(*) from cooked_dishes)=8, 'opening the sample family again adds nothing');
+select pg_temp.be('eeeeeeee-0000-0000-0000-000000000005', true); select start_guest_copy(current_date);
+select expect((select count(*) from cooked_dishes)=7, 'a second guest gets their own sample dishes, and only theirs');
 reset role;
 update auth.users set created_at = now() - interval '25 hours' where id=:'g'; select cleanup_guests();
 select expect((select count(*) from cooked_dishes where family_id=:'gfam')=0, 'a guest''s dishes go with the guest');
@@ -154,7 +160,7 @@ select expect((select count(*) from cooked_dishes where cook_id=auth.uid())>0, '
 select expect((select count(*) from cooked_dishes where cook_id<>auth.uid())=0, 'but not the rest of the family''s');
 select pg_temp.be(:'a'); delete from families where id=:'fam';
 reset role;
-select expect((select count(*) from cooked_dishes)=0 and (select count(*) from recipes)=0, 'deleting a family deletes its recipes and dishes');
+select expect((select count(*) from cooked_dishes where family_id=:'fam')=0 and (select count(*) from recipes where family_id=:'fam')=0, 'deleting a family deletes its recipes and dishes');
 
 select case when ok then 'PASS ' else 'FAIL ' end || name from public.results order by n;
 select count(*) filter (where ok) || ' passed, ' || count(*) filter (where not ok) || ' failed' from public.results;
