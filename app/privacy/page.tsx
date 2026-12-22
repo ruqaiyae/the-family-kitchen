@@ -10,7 +10,7 @@ const REPO_ISSUES = "https://github.com/ruqaiyae/the-family-kitchen/issues";
 export default function Page() {
   return (
     <main className="auth-page wide prose-page">
-      <p className="eyebrow">Last updated December 21, 2026</p>
+      <p className="eyebrow">Last updated December 22, 2026</p>
       <h1>Privacy</h1>
       <p className="lede">
         The Family Kitchen keeps only what it needs to show you your family&apos;s recipes, your meal planner and your
@@ -79,9 +79,16 @@ export default function Page() {
         its products, and people at Google may read it. So add recipes only, and nothing private.
       </p>
       <p>
-        To add recipes from Instagram, you give Muse, Meta&apos;s AI, a prompt and paste its reply here.
-        That happens in your own Meta account, under Meta&apos;s terms. The app reads the reply without any AI and keeps
-        the recipes and each post&apos;s address, so the same post isn&apos;t added twice.
+        To add recipes from Instagram, you give Muse, Meta&apos;s AI, a prompt and paste its reply here, or connect Muse
+        so it sends the recipes itself. Muse reads your posts in your own Meta account, under Meta&apos;s terms. The app
+        reads what Muse sends without any AI and keeps the recipes and each post&apos;s address, so the same post
+        isn&apos;t added twice.
+      </p>
+      <p>
+        If you <Link href="/connect">connect Muse</Link>, it can add drafts for you to review and check which posts
+        you&apos;ve already added. It also gets your account&apos;s name and email address as part of signing in. It
+        can&apos;t see your recipes, comments, planner, grocery list or family, and it can&apos;t save, change or delete
+        anything. You can disconnect it at any time.
       </p>
 
       <h2>Guest visits</h2>

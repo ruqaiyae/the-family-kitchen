@@ -317,7 +317,8 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
       ) : mode === "muse" ? (
         <>
           <p className="muse-intro">
-            Instagram posts can&apos;t be read from a link, but Muse, Meta&apos;s AI, can read your saved posts for you.
+            Instagram posts can&apos;t be read from a link, but Muse, Meta&apos;s AI, can read your saved posts for you.{" "}
+            <Link href="/connect">Connect Muse once</Link> and it sends recipes here itself, or copy and paste each time:
           </p>
           <ol className="muse-steps">
             <li>

@@ -1,7 +1,7 @@
 "use client";
 
 // The account button in the header: "Sign in" when signed out, or the person's initial with a
-// small menu (Your families, Sign out) when signed in. Updates as soon as someone signs in or out.
+// small menu (Your families, Connect Muse, Sign out) when signed in. Updates as soon as someone signs in or out.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -98,6 +98,7 @@ export function AccountMenu() {
           {who.isGuest && <span>Exploring as a guest</span>}
         </p>
         <Link href="/families" onClick={() => setOpen(false)}>Your families</Link>
+        {!who.isGuest && <Link href="/connect" onClick={() => setOpen(false)}>Connect Muse</Link>}
         <form action={signOut}>
           <button type="submit">Sign out</button>
         </form>

@@ -8,6 +8,7 @@ import { checkRecipe, type RawRecipe } from "@/lib/importCheck";
 import { checkUrl, fetchPage, PageError } from "@/lib/fetchPage";
 import { readableText, recipesFromStructuredData } from "@/lib/recipePage";
 import { MuseError, readMuseReply } from "@/lib/museImport";
+import { MAX_DRAFTS, saveMuseDrafts } from "@/lib/museSave";
 import { createClient } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
@@ -18,8 +19,6 @@ const MAX_MUSE = 200_000;
 // the browser before they're sent, so this only limits PDFs and photos that can't be shrunk.
 const MAX_FILE = 4 * 1024 * 1024;
 const MAX_PDF_PAGES = 10;
-// The same number as the database's own rule for recipe_drafts.
-const MAX_DRAFTS = 300;
 // Added when the reader was asked but nothing came of it, so the count going down isn't a surprise.
 const COUNTED = " It still counted as one of today's imports.";
 
@@ -283,42 +282,15 @@ async function importMuse(supabase: Awaited<ReturnType<typeof createClient>>, te
   }
   if (!read.drafts.length) return reply(422, { error: "There was no recipe in what Muse sent back." });
 
-  const urls = [...new Set(read.drafts.map((d) => d.sourceUrl).filter((u): u is string => !!u))];
-  const [had, waiting] = urls.length
-    ? await Promise.all([
-        supabase.from("imported_sources").select("source_url").in("source_url", urls),
-        supabase.from("recipe_drafts").select("source_url").in("source_url", urls),
-      ])
-    : [{ data: [], error: null }, { data: [], error: null }];
-  if (had.error || waiting.error) return reply(500, { error: "Something went wrong on our side. Try again in a moment." });
-  const seen = new Set([...(had.data ?? []), ...(waiting.data ?? [])].map((r) => r.source_url as string));
-  const fresh = read.drafts.filter((d) => {
-    if (!d.sourceUrl) return true;
-    if (seen.has(d.sourceUrl)) return false;
-    seen.add(d.sourceUrl); // the same post twice in one reply counts once
-    return true;
-  });
-  const skipped = read.drafts.length - fresh.length;
-  if (!fresh.length) {
+  let saved: Awaited<ReturnType<typeof saveMuseDrafts>>;
+  try {
+    saved = await saveMuseDrafts(supabase, read.drafts);
+  } catch {
+    return reply(500, { error: "We read the recipes but couldn't save them. Try again in a moment." });
+  }
+  const skipped = saved.skipped.length;
+  if (!saved.added.length) {
     return reply(409, { error: skipped === 1 ? "You've already added that recipe." : "You've already added all of these recipes." });
   }
-
-  const { error } = await supabase.from("recipe_drafts").insert(
-    fresh.map((r) => ({
-      source_kind: "muse",
-      source_url: r.sourceUrl,
-      source_label: r.label,
-      title: r.title,
-      description: r.description,
-      servings: r.servings,
-      minutes: r.minutes,
-      cuisine: r.cuisine,
-      ingredients: r.ingredients,
-      steps: r.steps,
-      incomplete: r.incomplete,
-      missing_note: r.missingNote,
-    })),
-  );
-  if (error) return reply(500, { error: "We read the recipes but couldn't save them. Try again in a moment." });
-  return reply(200, { added: fresh.length, skipped, empty: read.empty, noAi: true, muse: true });
+  return reply(200, { added: saved.added.length, skipped, empty: read.empty, noAi: true, muse: true });
 }
