@@ -2,7 +2,7 @@
 // Runs in the browser with the publishable key; the database's access rules decide what comes back.
 import { createClient } from "@/lib/supabase/client";
 import { imageFor } from "./sampleImages";
-import type { Category, Family, Ingredient, Marks, Me, Plan, Recipe, SlotKey } from "./types";
+import type { Category, Family, Ingredient, Marks, Me, Plan, Recipe, RecipeComment, SlotKey } from "./types";
 
 export type Kitchen = {
   me: Me;
@@ -36,6 +36,7 @@ function toIngredient(raw: unknown): Ingredient | null {
     unit: typeof o.unit === "string" ? o.unit : "",
     amountText: typeof o.amountText === "string" ? o.amountText : "",
     category: CATEGORIES.includes(o.category as Category) ? (o.category as Category) : "Pantry",
+    ...(o.missing === true ? { missing: true } : {}),
   };
 }
 
@@ -169,4 +170,59 @@ export async function clearTicks(plannerId: string, weekStart: string) {
     .update({ done: false })
     .match({ planner_id: plannerId, week_start: weekStart, done: true });
   if (error) throw new KitchenError(error.message);
+}
+
+/** The access rules turn a change that isn't allowed into "no rows changed", so a missing row means
+ *  it's gone or isn't yours. */
+function mustChange(res: { data: unknown[] | null; error: { message: string } | null }) {
+  if (res.error) throw new KitchenError(res.error.message);
+  if (!res.data?.length) throw new KitchenError("gone");
+}
+
+/** Deletes a recipe. The database also removes its comments and takes it off every planner. */
+export async function deleteRecipe(id: string) {
+  mustChange(await createClient().from("recipes").delete().eq("id", id).select("id"));
+}
+
+const COMMENT = "id, author_id, body, created_at, updated_at, profiles(display_name)";
+
+function toComment(raw: unknown): RecipeComment {
+  const c = raw as {
+    id: string; author_id: string; body: string; created_at: string; updated_at: string; profiles: { display_name: string } | null;
+  };
+  return {
+    id: c.id,
+    authorId: c.author_id,
+    // You can only see the names of people you share a family with, so no name means they've left.
+    author: c.profiles ? c.profiles.display_name || "A family member" : "A past member",
+    body: c.body,
+    at: c.created_at,
+    edited: c.updated_at !== c.created_at,
+  };
+}
+
+/** A recipe's comments, oldest first. */
+export async function loadComments(recipeId: string): Promise<RecipeComment[]> {
+  const { data, error } = await createClient().from("recipe_comments").select(COMMENT).eq("recipe_id", recipeId).order("created_at");
+  if (error) throw new KitchenError(error.message);
+  return (data ?? []).map(toComment);
+}
+
+export async function addComment(recipeId: string, me: string, body: string): Promise<RecipeComment> {
+  const { data, error } = await createClient()
+    .from("recipe_comments")
+    .insert({ recipe_id: recipeId, author_id: me, body })
+    .select(COMMENT)
+    .single();
+  // 42501: the access rules said no. 23503: the recipe isn't there any more.
+  if (error) throw new KitchenError(error.code === "42501" || error.code === "23503" ? "gone" : error.message);
+  return toComment(data);
+}
+
+export async function editComment(id: string, body: string) {
+  mustChange(await createClient().from("recipe_comments").update({ body }).eq("id", id).select("id"));
+}
+
+export async function deleteComment(id: string) {
+  mustChange(await createClient().from("recipe_comments").delete().eq("id", id).select("id"));
 }

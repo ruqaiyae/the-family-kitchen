@@ -6,19 +6,25 @@ import { useEffect, useRef, useState } from "react";
 import { defaultSlotFor, SLOT_LABEL, slotRecipes } from "@/lib/data";
 import { DOW_NAMES, fmtDayLabel, isoOf, MONTH_NAMES, parseIso } from "@/lib/dates";
 import { fmtQty } from "@/lib/grocery";
+import { deleteRecipe, KitchenError } from "@/lib/kitchen";
+import type { Recipe } from "@/lib/types";
 import { useApp } from "./AppState";
+import { Comments } from "./Comments";
+import { EditRecipe } from "./EditRecipe";
 
 export function Overlays() {
-  const { overlay, closeOverlays } = useApp();
+  const { overlay, closeOverlays, recipeById } = useApp();
 
-  // Escape closes any open pop-up.
+  // Escape closes any open pop-up. (The edit one handles Escape itself, to ask about unsaved changes.)
+  const editing = overlay?.kind === "edit";
   useEffect(() => {
+    if (editing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") closeOverlays();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [closeOverlays]);
+  }, [closeOverlays, editing]);
 
   // While a pop-up is open, the page behind it does not scroll. When the last pop-up closes,
   // keyboard focus goes back to the button that opened it, so keyboard users don't lose their place.
@@ -41,7 +47,13 @@ export function Overlays() {
     return () => {
       document.body.classList.remove("no-scroll");
       const el = opener.current;
-      if (el && document.contains(el)) el.focus();
+      if (el && document.contains(el)) return el.focus();
+      // The button went with a deleted recipe: start again from the top of the page.
+      const title = document.querySelector<HTMLElement>("h1");
+      if (title) {
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+      }
     };
   }, [isOpen]);
 
@@ -49,14 +61,26 @@ export function Overlays() {
   if (overlay.kind === "recipe") return <RecipeModal key={overlay.recipeId} recipeId={overlay.recipeId} />;
   if (overlay.kind === "slotPicker") return <SlotPicker iso={overlay.iso} slot={overlay.slot} />;
   if (overlay.kind === "dayPicker") return <DayPicker recipeId={overlay.recipeId} servings={overlay.servings} />;
+  if (overlay.kind === "edit") {
+    const r = recipeById(overlay.recipeId);
+    return r ? (
+      <Backdrop labelledBy="editTitle" stay>
+        <EditRecipe key={r.id} recipe={r} />
+      </Backdrop>
+    ) : null;
+  }
+  if (overlay.kind === "delete") {
+    const r = recipeById(overlay.recipeId);
+    return r ? <ConfirmDelete key={r.id} recipe={r} /> : null;
+  }
   return <ConfirmReplace />;
 }
 
 const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
-/** Dark backdrop; clicking it (but not the sheet inside) closes the pop-up.
+/** Dark backdrop; clicking it (but not the sheet inside) closes the pop-up, unless it should `stay`.
  *  The Tab key cycles through the pop-up's buttons instead of escaping to the page behind. */
-function Backdrop({ labelledBy, children }: { labelledBy: string; children: React.ReactNode }) {
+function Backdrop({ labelledBy, stay, children }: { labelledBy: string; stay?: boolean; children: React.ReactNode }) {
   const { closeOverlays } = useApp();
   return (
     <div
@@ -65,7 +89,7 @@ function Backdrop({ labelledBy, children }: { labelledBy: string; children: Reac
       aria-modal="true"
       aria-labelledby={labelledBy}
       onClick={(e) => {
-        if (e.target === e.currentTarget) closeOverlays();
+        if (e.target === e.currentTarget && !stay) closeOverlays();
       }}
       onKeyDown={(e) => {
         if (e.key !== "Tab") return;
@@ -97,7 +121,7 @@ function CloseX() {
 }
 
 function RecipeModal({ recipeId }: { recipeId: string }) {
-  const { setOverlay, recipeById } = useApp();
+  const { me, setOverlay, recipeById } = useApp();
   const r = recipeById(recipeId);
   const [servings, setServings] = useState(r?.servings ?? 4);
   if (!r) return null;
@@ -140,7 +164,7 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
                 <b>Incomplete.</b> {r.missingNote ?? "Some details weren't in the source, so they're left empty rather than guessed."}
               </div>
             )}
-            <div>
+            <div className="draft-buttons">
               <button className="btn primary" onClick={() => setOverlay({ kind: "dayPicker", recipeId: r.id, servings: r.servings ? servings : undefined })}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <rect x="3" y="5" width="18" height="16" rx="3" />
@@ -148,6 +172,12 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
                 </svg>
                 Add to meal planner
               </button>
+              {!!me && r.createdBy === me.id && (
+                <>
+                  <button className="btn" onClick={() => setOverlay({ kind: "edit", recipeId: r.id })}>Edit recipe</button>
+                  <button className="btn danger" onClick={() => setOverlay({ kind: "delete", recipeId: r.id })}>Delete recipe</button>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -186,6 +216,7 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
             </ol>
           </div>
         </div>
+        <Comments recipe={r} />
       </div>
     </Backdrop>
   );
@@ -290,6 +321,58 @@ function ConfirmReplace() {
           </button>
           <button className="btn primary" onClick={confirmReplace}>
             Replace it
+          </button>
+        </div>
+      </div>
+    </Backdrop>
+  );
+}
+
+/** Deleting can't be undone, so it always asks, and says what else goes with the recipe. */
+function ConfirmDelete({ recipe: r }: { recipe: Recipe }) {
+  const { plan, setOverlay, closeOverlays, reload, toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const planned = Object.values(plan).flatMap((day) => Object.values(day)).filter((m) => m?.recipe === r.id).length;
+
+  async function remove() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteRecipe(r.id);
+    } catch (e) {
+      setBusy(false);
+      setError(
+        e instanceof KitchenError && e.message === "gone"
+          ? "This recipe can't be deleted. It may already be gone."
+          : "That didn't delete. Check your connection and try again.",
+      );
+      return;
+    }
+    await reload();
+    closeOverlays();
+    toast(r.title + " deleted.");
+  }
+
+  return (
+    <Backdrop labelledBy="deleteTitle" stay={busy}>
+      <div className="sheet" style={{ maxWidth: 440 }}>
+        <h2 id="deleteTitle">Delete this recipe?</h2>
+        <p className="sub">
+          {"“" + r.title + "” and its comments will be deleted for everyone in the family. " +
+            (planned
+              ? `It's on your meal planner ${planned === 1 ? "once" : planned + " times"}, and will come off that and anyone else's. `
+              : "It will also come off any family member's meal planner. ") +
+            "This can't be undone."}
+        </p>
+        <p className="form-error" role="alert">{error ?? ""}</p>
+        <div className="confirm-actions">
+          <button className="btn" onClick={() => setOverlay({ kind: "recipe", recipeId: r.id })} disabled={busy} autoFocus>
+            Keep recipe
+          </button>
+          <button className="btn danger" onClick={remove} disabled={busy}>
+            {busy ? "Deleting…" : "Delete recipe"}
           </button>
         </div>
       </div>

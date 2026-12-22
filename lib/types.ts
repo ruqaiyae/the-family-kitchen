@@ -12,6 +12,8 @@ export type Ingredient = {
   /** The amount as the source wrote it when it isn't a plain number, e.g. "to taste" or "2 to 3". */
   amountText: string;
   category: Category;
+  /** The source gave no amount for this one, and nobody has filled it in since. */
+  missing?: boolean;
 };
 
 export type SlotKey = "breakfast" | "main" | "salad";
@@ -55,3 +57,13 @@ export type Marks = Record<string, Record<string, Mark>>;
 export type Family = { id: string; name: string; role: "owner" | "member"; isSample: boolean };
 
 export type Me = { id: string; name: string; isGuest: boolean };
+
+export type RecipeComment = {
+  id: string;
+  authorId: string;
+  author: string;
+  body: string;
+  /** When it was posted, as an ISO time. */
+  at: string;
+  edited: boolean;
+};

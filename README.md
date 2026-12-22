@@ -1,44 +1,128 @@
 # The Family Kitchen
 
-A home for the recipes a family actually cooks: organised into collections, searchable in seconds, and ready to turn into a week of dinners and one grocery list.
+A home for the recipes a family actually cooks: gathered from anywhere, checked before they're saved, and ready to turn into a week of dinners and one grocery list.
 
-## What it does today
+**Try it live:** https://the-family-kitchen-app.vercel.app
 
-- **Recipes:** 28 recipes, searchable by name or ingredient, filterable by collection, cuisine and "Healthy only". Each recipe opens with ingredients that scale to the number of servings.
-- **Meal planner:** a week view (or a month view) with three slots a day (breakfast, main and salad). Add, change or remove meals and set servings. The app asks before it replaces a meal.
-- **Groceries:** a Monday-to-Sunday list built from the meal planner. Amounts scale with servings, the same ingredient from different recipes is combined into one line, and every line names the recipes it is for. Tick items off, mark what you already have at home, and copy the list.
-- **Incomplete recipes:** a recipe with missing amounts is marked "Incomplete", and its ingredients appear on the grocery list by name only, never with guessed amounts.
+Choose "Explore as a guest. No sign up needed." You get your own private copy of a sample family, The Carter Family, with 28 recipes and a planned week. Nobody else sees what you change, and it's deleted after 24 hours.
+
+## The idea
+
+Family recipes are scattered across websites, screenshots, messages, PDFs and saved posts. The Family Kitchen brings them into one shared book.
+
+The AI follows one rule: **it never fills gaps.** If a recipe doesn't give an amount, a step, a time or a serving size, that part stays empty. The recipe is marked "Incomplete", with a note saying what's missing.
+
+## What it does
+
+### Add a recipe from almost anywhere
+
+| Source | How it's read |
+|---|---|
+| Pasted text | Google's Gemini copies the recipe out |
+| Photo, screenshot or PDF | Gemini writes out the words it can read, then copies the recipe from them |
+| Website link | Read from the recipe data most sites publish, with no AI. Other pages fall back to Gemini |
+| Instagram | Through Muse, Meta's AI: copy a prompt into Muse, then paste its reply |
+
+Every recipe arrives as a draft. You check it, fix anything you like, and then save it to your family's book. Links to websites and posts are kept as the source, and the same link isn't added twice.
+
+### A shared recipe book
+
+- Start a family, invite people with a link, and belong to more than one family.
+- Search by name or ingredient, and filter by collection, cuisine or "Healthy only".
+- Scale the ingredients to the number of people you're feeding.
+- Only the person who added a recipe can edit or delete it. Everyone in the family can comment.
+
+### A meal planner
+
+- Plan breakfast, a main and a salad for each day, by week or by month.
+- Your planner is your own. You can sync it with someone in your family, so you both plan from the same one.
+
+### One grocery list
+
+- Built from the week's meals and scaled to your servings.
+- The same ingredient from different recipes becomes one line, and each line names the recipes it's for.
+- Tick things off, mark what you already have at home, or copy the list.
+- An ingredient with no amount is listed by name only, never with a guessed amount.
+
+## How "never guess" works
+
+Telling an AI not to guess isn't enough, so the app checks its work.
+
+1. **The AI is asked only to copy.** Anything the source doesn't say comes back empty.
+2. **Plain code compares the result with the source.** An ingredient that isn't there is dropped. An amount must appear on the same line as its ingredient, or it's cleared.
+3. **Whatever is missing is listed** on the draft and on the saved recipe.
+4. **A person has the last word.** Nothing reaches the recipe book until someone has reviewed it.
+
+There are two limits to that check, and the app is open about both:
+
+- **Photos and PDFs** have no text to compare with, so the result is checked against what Gemini read. The review step matters most here.
+- **Instagram recipes** come with steps in Muse's own words, so they're labelled as Muse's summary. If a recipe is only spoken in the video, it's labelled as unchecked.
+
+## Privacy and safety
+
+- **Private by default.** The database's own access rules decide who can see each recipe, comment and planner, so it doesn't depend on the page getting it right.
+- **Secret keys stay on the server.** They are never sent to the browser or saved in this repository.
+- **Files you import aren't kept.** Photos and PDFs are read once and never stored.
+- **Daily limits.** 20 AI imports a day for each person, 3 for guests, and 200 for the whole site.
+- **Safe links.** The importer opens public web pages only, and refuses private network addresses even when a link redirects to one.
+- **Clear about AI.** The privacy page explains what's sent to Gemini, and that Google may use it to improve its products.
 
 ## What is coming next
 
-1. Accounts, family spaces, calendar sync between people who share a home, and a guest account to explore the app without signing up.
-2. "Add recipe": import a recipe from a website link, pasted text, a PDF or a photo. The AI extracts only what the source says and marks anything missing instead of filling the gap.
-3. YouTube and Instagram links.
+1. A direct connection to Muse, so Instagram recipes arrive as drafts without copying and pasting.
+2. Dish photos ("I made this") and rewards for cooking.
+3. YouTube links.
+4. A bot check on guest visits and email sign-in.
+
+## Running costs
+
+The Family Kitchen runs on the free plans of Vercel, Supabase and Google Gemini. No billing is attached to the Gemini project, so using up the free allowance pauses imports instead of creating a bill.
 
 ## How it was built
 
-I designed and directed The Family Kitchen. It was built with [Claude](https://claude.com/claude-code), Anthropic's AI coding assistant, working from my designs, decisions and reviews at each step.
+I designed and directed it, and it was built with [Claude](https://claude.com/claude-code), Anthropic's AI coding assistant. The product decisions, the rules the AI has to follow and the reviews at each step are mine.
 
 ## Tech
 
 - [Next.js](https://nextjs.org) (App Router) with TypeScript
 - Tailwind CSS, alongside the original hand-written styles
+- [Supabase](https://supabase.com) for sign-in and the database
+- [Google Gemini](https://ai.google.dev) for reading recipes
 - Hosted on [Vercel](https://vercel.com)
 
 ## Run it locally
 
-```bash
-npm install
-npm run dev
-```
+You'll need your own free Supabase project and a Gemini API key.
+
+1. Run the files in `supabase/migrations/` on your Supabase project, in order.
+2. In Supabase, turn on anonymous sign-ins for guest visits.
+3. Copy the settings file and fill in your own values. Remove the Turnstile line unless you've set up that bot check in Supabase:
+
+   ```bash
+   cp .env.example .env.local
+   ```
+
+4. Install and start:
+
+   ```bash
+   npm install
+   npm run dev
+   ```
 
 Then open http://localhost:3000.
+
+The database's access rules have their own tests. They need Postgres installed, and run on a temporary database that's deleted afterwards:
+
+```bash
+sh supabase/tests/run-local.sh
+```
 
 ## Where things live
 
 | Folder | What is in it |
 |---|---|
-| `app/` | The three pages (Recipes, Meal planner, Groceries) and the shared layout |
+| `app/` | The pages, and the server routes for importing recipes |
 | `components/` | The pieces each page is built from, the pop-ups, and the shared app state |
-| `lib/` | Recipe data, dates, and the grocery list logic |
-| `images/recipes/` | Recipe photos |
+| `lib/` | The recipe readers, the never-guess check, dates, and the grocery list logic |
+| `supabase/` | The database setup, its access rules, and their tests |
+| `images/recipes/` | Photos for the sample family's recipes |
