@@ -57,3 +57,13 @@ export type Marks = Record<string, Record<string, Mark>>;
 export type Family = { id: string; name: string; role: "owner" | "member"; isSample: boolean };
 
 export type Me = { id: string; name: string; isGuest: boolean };
+
+export type RecipeComment = {
+  id: string;
+  authorId: string;
+  author: string;
+  body: string;
+  /** When it was posted, as an ISO time. */
+  at: string;
+  edited: boolean;
+};

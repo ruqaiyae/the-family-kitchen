@@ -18,6 +18,7 @@ export type Overlay =
   | { kind: "slotPicker"; iso: string; slot: SlotKey }
   | { kind: "dayPicker"; recipeId: string; servings?: number }
   | { kind: "edit"; recipeId: string }
+  | { kind: "delete"; recipeId: string }
   | { kind: "confirm"; iso: string; slot: SlotKey; recipe: string; servings: number }
   | null;
 

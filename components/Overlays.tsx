@@ -6,7 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { defaultSlotFor, SLOT_LABEL, slotRecipes } from "@/lib/data";
 import { DOW_NAMES, fmtDayLabel, isoOf, MONTH_NAMES, parseIso } from "@/lib/dates";
 import { fmtQty } from "@/lib/grocery";
+import { deleteRecipe, KitchenError } from "@/lib/kitchen";
+import type { Recipe } from "@/lib/types";
 import { useApp } from "./AppState";
+import { Comments } from "./Comments";
 import { EditRecipe } from "./EditRecipe";
 
 export function Overlays() {
@@ -44,7 +47,13 @@ export function Overlays() {
     return () => {
       document.body.classList.remove("no-scroll");
       const el = opener.current;
-      if (el && document.contains(el)) el.focus();
+      if (el && document.contains(el)) return el.focus();
+      // The button went with a deleted recipe: start again from the top of the page.
+      const title = document.querySelector<HTMLElement>("h1");
+      if (title) {
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+      }
     };
   }, [isOpen]);
 
@@ -59,6 +68,10 @@ export function Overlays() {
         <EditRecipe key={r.id} recipe={r} />
       </Backdrop>
     ) : null;
+  }
+  if (overlay.kind === "delete") {
+    const r = recipeById(overlay.recipeId);
+    return r ? <ConfirmDelete key={r.id} recipe={r} /> : null;
   }
   return <ConfirmReplace />;
 }
@@ -160,7 +173,10 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
                 Add to meal planner
               </button>
               {!!me && r.createdBy === me.id && (
-                <button className="btn" onClick={() => setOverlay({ kind: "edit", recipeId: r.id })}>Edit recipe</button>
+                <>
+                  <button className="btn" onClick={() => setOverlay({ kind: "edit", recipeId: r.id })}>Edit recipe</button>
+                  <button className="btn danger" onClick={() => setOverlay({ kind: "delete", recipeId: r.id })}>Delete recipe</button>
+                </>
               )}
             </div>
           </div>
@@ -200,6 +216,7 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
             </ol>
           </div>
         </div>
+        <Comments recipe={r} />
       </div>
     </Backdrop>
   );
@@ -304,6 +321,58 @@ function ConfirmReplace() {
           </button>
           <button className="btn primary" onClick={confirmReplace}>
             Replace it
+          </button>
+        </div>
+      </div>
+    </Backdrop>
+  );
+}
+
+/** Deleting can't be undone, so it always asks, and says what else goes with the recipe. */
+function ConfirmDelete({ recipe: r }: { recipe: Recipe }) {
+  const { plan, setOverlay, closeOverlays, reload, toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const planned = Object.values(plan).flatMap((day) => Object.values(day)).filter((m) => m?.recipe === r.id).length;
+
+  async function remove() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteRecipe(r.id);
+    } catch (e) {
+      setBusy(false);
+      setError(
+        e instanceof KitchenError && e.message === "gone"
+          ? "This recipe can't be deleted. It may already be gone."
+          : "That didn't delete. Check your connection and try again.",
+      );
+      return;
+    }
+    await reload();
+    closeOverlays();
+    toast(r.title + " deleted.");
+  }
+
+  return (
+    <Backdrop labelledBy="deleteTitle" stay={busy}>
+      <div className="sheet" style={{ maxWidth: 440 }}>
+        <h2 id="deleteTitle">Delete this recipe?</h2>
+        <p className="sub">
+          {"“" + r.title + "” and its comments will be deleted for everyone in the family. " +
+            (planned
+              ? `It's on your meal planner ${planned === 1 ? "once" : planned + " times"}, and will come off that and anyone else's. `
+              : "It will also come off any family member's meal planner. ") +
+            "This can't be undone."}
+        </p>
+        <p className="form-error" role="alert">{error ?? ""}</p>
+        <div className="confirm-actions">
+          <button className="btn" onClick={() => setOverlay({ kind: "recipe", recipeId: r.id })} disabled={busy} autoFocus>
+            Keep recipe
+          </button>
+          <button className="btn danger" onClick={remove} disabled={busy}>
+            {busy ? "Deleting…" : "Delete recipe"}
           </button>
         </div>
       </div>
