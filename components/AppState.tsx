@@ -311,8 +311,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     try {
       await db.startGuest(isoOf(dateNow()), captchaToken);
       setStatus("loading");
+      // Stay on the page they started from (the planner, groceries or Add a recipe).
       await reload();
-      router.push("/");
     } catch (e) {
       setGuestError(
         e instanceof db.KitchenError && e.message === "busy"
@@ -324,7 +324,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setGuestStarting(false);
     }
-  }, [dateNow, reload, router]);
+  }, [dateNow, reload]);
 
   const setView = useCallback((year: number, month: number) => {
     setViewYear(year);

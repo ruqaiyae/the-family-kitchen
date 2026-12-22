@@ -36,6 +36,13 @@ export default function Page() {
         <li>
           <strong>Planner sync requests</strong> between you and your family members.
         </li>
+        <li>
+          <strong>Recipe drafts:</strong> recipes you&apos;ve added but not yet saved or discarded. Only you can see them.
+        </li>
+        <li>
+          <strong>How many recipes you&apos;ve imported today,</strong> so the daily limit works. Counts are deleted after a
+          week.
+        </li>
       </ul>
 
       <h2>Who can see it</h2>
@@ -56,6 +63,17 @@ export default function Page() {
         your Google account.
       </p>
 
+      <h2>Adding recipes from text, photos and PDFs</h2>
+      <p>
+        When you add a recipe from pasted text, a photo, a screenshot or a PDF, it&apos;s sent to Google&apos;s Gemini to
+        copy the recipe out. The app keeps only the draft recipe, never the text or file you added. Photos are made
+        smaller in your browser before they&apos;re sent, which also leaves out where and how they were taken.
+      </p>
+      <p>
+        The app uses Gemini&apos;s free service. Under Google&apos;s terms for it, Google may use what&apos;s sent to improve
+        its products, and people at Google may read it. So add recipes only, and nothing private.
+      </p>
+
       <h2>Guest visits</h2>
       <p>
         Explore as a guest gives you a temporary account and your own copy of a sample family. Nobody else sees it. The
@@ -72,6 +90,9 @@ export default function Page() {
       <ul>
         <li>
           <strong>Supabase</strong> stores the information above and handles signing in.
+        </li>
+        <li>
+          <strong>Google (Gemini)</strong> reads the text, photos and PDFs you add, to copy the recipe out.
         </li>
         <li>
           <strong>Vercel</strong> hosts the website and, like any web host, may keep basic server logs such as when a

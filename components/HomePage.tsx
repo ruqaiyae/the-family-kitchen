@@ -115,7 +115,7 @@ function Recipes() {
         </div>
       ) : !RECIPES.length ? (
         <div className="empty">
-          <p>{activeFamily.name} has no recipes yet. Paste one in and we&apos;ll lay it out for you to check.</p>
+          <p>{activeFamily.name} has no recipes yet. Paste one in or add a photo, and we&apos;ll lay it out for you to check.</p>
           <Link className="btn primary" href="/add">Add a recipe</Link>
         </div>
       ) : (

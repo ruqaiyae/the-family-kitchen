@@ -80,7 +80,7 @@ function Importer() {
     <section className="page add-page">
       <h1 className="page-title">Add a recipe</h1>
       <p className="lede">
-        Paste a recipe and we&apos;ll lay it out for you to check. We only copy what&apos;s written: anything the recipe
+        Paste a recipe or add a photo of one, and we&apos;ll lay it out for you to check. We only copy what&apos;s written: anything the recipe
         doesn&apos;t say is left empty and marked, never guessed.
       </p>
 
@@ -91,7 +91,7 @@ function Importer() {
         </div>
       ) : (
         <>
-          <PasteForm left={left} daily={daily} onDone={(n) => { setLeft(n); void loadDrafts(); }} />
+          <AddForms left={left} daily={daily} onDone={(n) => { setLeft(n); void loadDrafts(); }} />
 
           <h2 className="add-heading">To review</h2>
           {loadFailed ? (
@@ -120,32 +120,82 @@ function Importer() {
   );
 }
 
-function PasteForm({ left, daily, onDone }: { left: number | null; daily: number; onDone: (left: number | null) => void }) {
+const MAX_FILE = 4 * 1024 * 1024;
+
+/**
+ * Photos are made smaller in the browser before they're sent: at most 2000 pixels on the long side,
+ * saved as JPEG. That keeps them well under the 4 MB limit and leaves out the photo's location and
+ * camera details. Formats the browser can't open (HEIC on some browsers) and PDFs go as they are.
+ */
+async function prepareFile(file: File): Promise<Blob> {
+  if (!file.type.startsWith("image/") || /hei[cf]/i.test(file.type)) return file;
+  try {
+    const img = await createImageBitmap(file);
+    const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    // JPEG has no see-through parts: without a white background they'd turn black and hide the text.
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    img.close();
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.85));
+    return blob && blob.size < file.size ? blob : file;
+  } catch {
+    return file;
+  }
+}
+
+function fmtSize(bytes: number): string {
+  return bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + " KB" : (bytes / 1024 / 1024).toFixed(1) + " MB";
+}
+
+function AddForms({ left, daily, onDone }: { left: number | null; daily: number; onDone: (left: number | null) => void }) {
   const { toast } = useApp();
+  const [mode, setMode] = useState<"text" | "file">("text");
   const [text, setText] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement | null>(null);
   const id = useId();
+
+  async function send(body: BodyInit, headers?: HeadersInit): Promise<boolean> {
+    const res = await fetch("/api/import", { method: "POST", headers, body });
+    const out = (await res.json().catch(() => ({}))) as { error?: string; added?: number; left?: number };
+    if (!res.ok) {
+      setError(out.error ?? "That didn't work. Try again in a moment.");
+      if (typeof out.left === "number") onDone(out.left);
+      return false;
+    }
+    toast(out.added === 1 ? "Found a recipe. Check it below." : `Found ${out.added} recipes. Check them below.`);
+    onDone(typeof out.left === "number" ? out.left : null);
+    return true;
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
-      const body = (await res.json().catch(() => ({}))) as { error?: string; added?: number; left?: number };
-      if (!res.ok) {
-        setError(body.error ?? "That didn't work. Try again in a moment.");
-        if (typeof body.left === "number") onDone(body.left);
-        return;
+      if (mode === "text") {
+        if (await send(JSON.stringify({ text }), { "Content-Type": "application/json" })) setText("");
+      } else if (file) {
+        const blob = await prepareFile(file);
+        if (blob.size > MAX_FILE) {
+          setError(`That file is ${fmtSize(blob.size)}. Files can be up to 4 MB.` + (file.type === "application/pdf" ? " Save just the recipe's pages and try again." : ""));
+          return;
+        }
+        const form = new FormData();
+        form.append("file", blob, file.name);
+        if (await send(form)) {
+          setFile(null);
+          if (fileInput.current) fileInput.current.value = "";
+        }
       }
-      setText("");
-      toast(body.added === 1 ? "Found a recipe. Check it below." : `Found ${body.added} recipes. Check them below.`);
-      onDone(typeof body.left === "number" ? body.left : null);
     } catch {
       setError("We couldn't reach the site. Check your connection and try again.");
     } finally {
@@ -154,29 +204,69 @@ function PasteForm({ left, daily, onDone }: { left: number | null; daily: number
   }
 
   const out = left === 0;
+  const ready = mode === "text" ? text.trim().length >= 20 : !!file;
   return (
     <form className="paste-form" onSubmit={submit}>
-      <label className="field" htmlFor={id}>
-        Paste a recipe
-        <span className="hint">From a message, an email, a note or a web page. One recipe or a few at once.</span>
-      </label>
-      <textarea
-        id={id}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        rows={9}
-        maxLength={20000}
-        placeholder={"For example:\n\nLemon rice\nServes 2\n1 cup rice\nJuice of 1 lemon\n…"}
-        aria-describedby={id + "-left"}
-      />
+      <div className="chips mode-pick" role="group" aria-label="Add from">
+        <button type="button" className="chip" aria-pressed={mode === "text"} onClick={() => { setMode("text"); setError(null); }}>
+          Paste text
+        </button>
+        <button type="button" className="chip" aria-pressed={mode === "file"} onClick={() => { setMode("file"); setError(null); }}>
+          Photo or PDF
+        </button>
+      </div>
+
+      {mode === "text" ? (
+        <>
+          <label className="field" htmlFor={id}>
+            Paste a recipe
+            <span className="hint">From a message, an email, a note or a web page. One recipe or a few at once.</span>
+          </label>
+          <textarea
+            id={id}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={9}
+            maxLength={20000}
+            placeholder={"For example:\n\nLemon rice\nServes 2\n1 cup rice\nJuice of 1 lemon\n…"}
+            aria-describedby={id + "-left"}
+          />
+        </>
+      ) : (
+        <>
+          <label className="field" htmlFor={id + "-f"}>
+            Choose a photo, screenshot or PDF
+            <span className="hint">
+              A cookbook page, a handwritten card or a screenshot. Photos and PDFs up to 4 MB, PDFs up to 10 pages. We read it
+              and don&apos;t keep it.
+            </span>
+          </label>
+          <input
+            ref={fileInput}
+            id={id + "-f"}
+            className="file-pick"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf"
+            onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(null); }}
+            aria-describedby={id + "-left"}
+          />
+          {file && <p className="muted-note">{file.name} · {fmtSize(file.size)}</p>}
+        </>
+      )}
+
       <div className="paste-actions">
-        <button className="btn primary" disabled={busy || out || text.trim().length < 20}>
-          {busy ? "Reading the recipe…" : "Read recipe"}
+        <button className="btn primary" disabled={busy || out || !ready}>
+          {busy ? (mode === "text" ? "Reading the recipe…" : "Reading the file…") : mode === "text" ? "Read recipe" : "Read file"}
         </button>
         <p className="muted-note" id={id + "-left"}>
           {left === null ? `${daily} a day` : out ? "No imports left today. They reset at midnight Pacific time." : `${left} of ${daily} left today`}
         </p>
       </div>
+      <p className="muted-note reader-note">
+        Google&apos;s Gemini reads what you add, so add recipes only, nothing private.{" "}
+        <Link href="/privacy">How it&apos;s handled</Link>
+      </p>
+      {busy && mode === "file" && <p className="muted-note" role="status">Photos and PDFs can take up to half a minute.</p>}
       <p className="form-error" role="alert">{error ?? ""}</p>
     </form>
   );
@@ -218,6 +308,8 @@ function numOrNull(s: string, max: number): number | null {
   return s.trim() && Number.isInteger(n) && n >= 1 && n <= max ? n : null;
 }
 
+const SOURCE_WORDS: Record<string, string> = { "Pasted text": "pasted text", Photo: "a photo", PDF: "a PDF" };
+
 const SAVE_ERRORS: Record<string, string> = {
   needs_title: "Give the recipe a name first.",
   not_in_family: "You're no longer in that family. Pick another one.",
@@ -245,7 +337,12 @@ function DraftEditor({ draft, onGone }: { draft: DraftRow; onGone: () => void })
   const cleanSteps = steps.map((s) => s.trim()).filter(Boolean);
   const sv = numOrNull(servings, 50);
   const mins = numOrNull(minutes, 1440);
-  const status = missingFrom({ title: title.trim() || null, servings: sv, minutes: mins, ingredients, steps: cleanSteps });
+  // Keep what the check noticed about servings ("it gives a range", "it says Makes 8 pancakes").
+  const hint = {
+    servingsRange: !!draft.missing_note?.includes("it gives a range"),
+    yieldText: draft.missing_note?.match(/number of servings \(it says "(.*?)"\)/)?.[1],
+  };
+  const status = missingFrom({ title: title.trim() || null, servings: sv, minutes: mins, ingredients, steps: cleanSteps }, hint);
 
   const servingsBad = servings.trim() !== "" && sv === null;
   const minutesBad = minutes.trim() !== "" && mins === null;
@@ -315,7 +412,7 @@ function DraftEditor({ draft, onGone }: { draft: DraftRow; onGone: () => void })
       <header className="draft-head">
         <div>
           <h3 id={uid + "-t"}>{title.trim() || "Untitled recipe"}</h3>
-          <p className="muted-note">From {draft.source_label?.toLowerCase() ?? "an import"}</p>
+          <p className="muted-note">From {SOURCE_WORDS[draft.source_label ?? ""] ?? "an import"}</p>
         </div>
         {status.incomplete && <span className="badge incomplete">Incomplete</span>}
       </header>

@@ -125,8 +125,18 @@ export function splitAmount(amount: string): { qty: number | null; unit: string;
 }
 
 /** Whole number of servings, only when the source gives one number ("Serves 4"). */
-function parseServings(text: string): { value: number | null; range: boolean } {
+type ServingsRead = { value: number | null; range: boolean; yieldText?: string };
+
+/**
+ * Whole number of servings, only when the source gives one number of servings ("Serves 4",
+ * "4 portions"). "Makes 8 pancakes" is how much it makes, not how many it serves, so it's left
+ * for the person to decide.
+ */
+function parseServings(text: string): ServingsRead {
   const t = normalize(text);
+  if (/\b(makes?|yields?|yielding)\b/.test(t) && !/\b(serv|portion|people|person|persons)/.test(t)) {
+    return { value: null, range: false, yieldText: text.trim().slice(0, 80) };
+  }
   if (/\d\s*(-|to|or)\s*\d/.test(t)) return { value: null, range: true };
   const m = t.match(/\d+/);
   const v = m ? Number(m[0]) : NaN;
@@ -153,23 +163,32 @@ export function parseMinutes(text: string): number | null {
 }
 
 function list(items: string[]): string {
-  if (items.length <= 1) return items.join("");
-  return items.slice(0, -1).join(", ") + " and " + items[items.length - 1];
+  if (items.length <= 2) return items.join(" and ");
+  return items.slice(0, -1).join(", ") + ", and " + items[items.length - 1];
 }
 
 /**
  * What a draft is missing, worked out from its fields. Used when the check runs, and again when
  * someone saves after editing, so the note always matches the recipe as saved.
  */
-export function missingFrom(d: DraftFields, extra: { servingsRange?: boolean; noTitle?: boolean } = {}) {
+export function missingFrom(d: DraftFields, extra: { servingsRange?: boolean; yieldText?: string } = {}) {
   const parts: string[] = [];
   if (!d.ingredients.length) parts.push("the ingredients");
-  const noAmount = d.ingredients.filter((i) => i.missing && i.qty === null).map((i) => i.name);
-  if (noAmount.length) parts.push("how much " + list(noAmount.slice(0, 8)) + (noAmount.length > 8 ? " and " + (noAmount.length - 8) + " more" : ""));
+  const noAmount = d.ingredients.filter((i) => i.missing && i.qty === null).map((i) => i.name.toLowerCase());
+  if (noAmount.length) {
+    const named = noAmount.length > 8 ? [...noAmount.slice(0, 8), noAmount.length - 8 + " more"] : noAmount;
+    parts.push((noAmount.length === 1 ? "the amount of " : "amounts for ") + list(named));
+  }
   if (!d.steps.length) parts.push("the steps");
-  if (d.servings === null) parts.push(extra.servingsRange ? "one number of servings (it gives a range)" : "how many it serves");
-  if (d.minutes === null) parts.push("how long it takes");
-  const note = parts.length ? "The source doesn't say " + list(parts) + "." : null;
+  if (d.servings === null) {
+    parts.push(
+      extra.yieldText ? `the number of servings (it says "${extra.yieldText}")`
+      : extra.servingsRange ? "one number of servings (it gives a range)"
+      : "the number of servings",
+    );
+  }
+  if (d.minutes === null) parts.push("the total time");
+  const note = parts.length ? "Not in the source: " + parts.join("; ") + "." : null;
   return { incomplete: parts.length > 0, missingNote: note };
 }
 
@@ -203,7 +222,8 @@ export function checkRecipe(raw: RawRecipe, sourceText: string): CheckedRecipe {
   // Steps: most of each step's words must be in the source, so a step Gemini wrote itself is dropped.
   const steps: string[] = [];
   for (const s of raw.steps ?? []) {
-    const text = (s ?? "").trim();
+    // "1. Heat the oil" becomes "Heat the oil": the page numbers the steps itself.
+    const text = (s ?? "").trim().replace(/^(step\s*)?\d{1,2}\s*[.):-]\s+/i, "");
     const w = words(text);
     if (!w.length) continue;
     const found = w.filter((x) => hasWord(sourceWords, x)).length;
@@ -213,7 +233,7 @@ export function checkRecipe(raw: RawRecipe, sourceText: string): CheckedRecipe {
 
   // Servings and time: the text must be in the source; we read the number ourselves.
   const servingsText = (raw.servings_text ?? "").trim();
-  const sv = servingsText && inSource(normSource, servingsText) ? parseServings(servingsText) : { value: null, range: false };
+  const sv = servingsText && inSource(normSource, servingsText) ? parseServings(servingsText) : ({ value: null, range: false } as ServingsRead);
   const timeText = (raw.time_text ?? "").trim();
   const minutes = timeText && inSource(normSource, timeText) ? parseMinutes(timeText) : null;
 
@@ -222,5 +242,5 @@ export function checkRecipe(raw: RawRecipe, sourceText: string): CheckedRecipe {
   const cuisine = cuisineText && inSource(normSource, cuisineText) ? cuisineText.slice(0, 40) : null;
 
   const fields = { title, servings: sv.value, minutes, ingredients, steps };
-  return { ...fields, cuisine, ...missingFrom(fields, { servingsRange: sv.range }) };
+  return { ...fields, cuisine, ...missingFrom(fields, { servingsRange: sv.range, yieldText: sv.yieldText }) };
 }
