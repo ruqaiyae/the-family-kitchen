@@ -43,6 +43,10 @@ export default function Page() {
           <strong>How many recipes you&apos;ve imported today,</strong> so the daily limit works. Counts are deleted after a
           week.
         </li>
+        <li>
+          <strong>The web addresses of recipes you&apos;ve imported,</strong> so the same recipe isn&apos;t added twice.
+          Only you can see this list.
+        </li>
       </ul>
 
       <h2>Who can see it</h2>
@@ -63,10 +67,11 @@ export default function Page() {
         your Google account.
       </p>
 
-      <h2>Adding recipes from text, photos and PDFs</h2>
+      <h2>Adding recipes from text, links, photos and PDFs</h2>
       <p>
-        When you add a recipe from pasted text, a photo, a screenshot or a PDF, it&apos;s sent to Google&apos;s Gemini to
-        copy the recipe out. The app keeps only the draft recipe, never the text or file you added. Photos are made
+        When you add a recipe from a link, the app opens that page to read the recipe. Most recipe sites publish their
+        recipes in a form the app can read directly. For pages that don&apos;t, and for pasted text, photos, screenshots
+        and PDFs, what you add is sent to Google&apos;s Gemini to copy the recipe out. The app keeps only the draft recipe (and, for links, the address), never the text, file or page itself. Photos are made
         smaller in your browser before they&apos;re sent, which also leaves out where and how they were taken.
       </p>
       <p>
@@ -92,7 +97,7 @@ export default function Page() {
           <strong>Supabase</strong> stores the information above and handles signing in.
         </li>
         <li>
-          <strong>Google (Gemini)</strong> reads the text, photos and PDFs you add, to copy the recipe out.
+          <strong>Google (Gemini)</strong> reads the text, photos, PDFs and some web pages you add, to copy the recipe out.
         </li>
         <li>
           <strong>Vercel</strong> hosts the website and, like any web host, may keep basic server logs such as when a

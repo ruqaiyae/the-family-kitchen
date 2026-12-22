@@ -155,8 +155,9 @@ function fmtSize(bytes: number): string {
 
 function AddForms({ left, daily, onDone }: { left: number | null; daily: number; onDone: (left: number | null) => void }) {
   const { toast } = useApp();
-  const [mode, setMode] = useState<"text" | "file">("text");
+  const [mode, setMode] = useState<"text" | "link" | "file">("text");
   const [text, setText] = useState("");
+  const [link, setLink] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -165,13 +166,16 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
 
   async function send(body: BodyInit, headers?: HeadersInit): Promise<boolean> {
     const res = await fetch("/api/import", { method: "POST", headers, body });
-    const out = (await res.json().catch(() => ({}))) as { error?: string; added?: number; left?: number };
+    const out = (await res.json().catch(() => ({}))) as { error?: string; added?: number; left?: number; noAi?: boolean };
     if (!res.ok) {
       setError(out.error ?? "That didn't work. Try again in a moment.");
       if (typeof out.left === "number") onDone(out.left);
       return false;
     }
-    toast(out.added === 1 ? "Found a recipe. Check it below." : `Found ${out.added} recipes. Check them below.`);
+    toast(
+      (out.added === 1 ? "Found a recipe. Check it below." : `Found ${out.added} recipes. Check them below.`) +
+        (out.noAi ? " That one didn't use an import." : ""),
+    );
     onDone(typeof out.left === "number" ? out.left : null);
     return true;
   }
@@ -183,6 +187,8 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
     try {
       if (mode === "text") {
         if (await send(JSON.stringify({ text }), { "Content-Type": "application/json" })) setText("");
+      } else if (mode === "link") {
+        if (await send(JSON.stringify({ url: link }), { "Content-Type": "application/json" })) setLink("");
       } else if (file) {
         const blob = await prepareFile(file);
         if (blob.size > MAX_FILE) {
@@ -204,14 +210,23 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
   }
 
   const out = left === 0;
-  const ready = mode === "text" ? text.trim().length >= 20 : !!file;
+  const ready = mode === "text" ? text.trim().length >= 20 : mode === "link" ? /\S+\.\S+/.test(link.trim()) : !!file;
+  // A link may not need an import (most recipe sites publish the recipe as data), so it's never blocked here.
+  const blocked = out && mode !== "link";
+  const pick = (m: typeof mode) => () => {
+    setMode(m);
+    setError(null);
+  };
   return (
     <form className="paste-form" onSubmit={submit}>
       <div className="chips mode-pick" role="group" aria-label="Add from">
-        <button type="button" className="chip" aria-pressed={mode === "text"} onClick={() => { setMode("text"); setError(null); }}>
+        <button type="button" className="chip" aria-pressed={mode === "text"} onClick={pick("text")}>
           Paste text
         </button>
-        <button type="button" className="chip" aria-pressed={mode === "file"} onClick={() => { setMode("file"); setError(null); }}>
+        <button type="button" className="chip" aria-pressed={mode === "link"} onClick={pick("link")}>
+          Website link
+        </button>
+        <button type="button" className="chip" aria-pressed={mode === "file"} onClick={pick("file")}>
           Photo or PDF
         </button>
       </div>
@@ -229,6 +244,26 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
             rows={9}
             maxLength={20000}
             placeholder={"For example:\n\nLemon rice\nServes 2\n1 cup rice\nJuice of 1 lemon\n…"}
+            aria-describedby={id + "-left"}
+          />
+        </>
+      ) : mode === "link" ? (
+        <>
+          <label className="field" htmlFor={id + "-l"}>
+            Link to a recipe page
+            <span className="hint">A recipe on a food blog or cooking site. Most don&apos;t use up an import.</span>
+          </label>
+          <input
+            id={id + "-l"}
+            className="link-input"
+            type="text"
+            inputMode="url"
+            spellCheck={false}
+            autoComplete="off"
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+            maxLength={2000}
+            placeholder="https://"
             aria-describedby={id + "-left"}
           />
         </>
@@ -255,8 +290,10 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
       )}
 
       <div className="paste-actions">
-        <button className="btn primary" disabled={busy || out || !ready}>
-          {busy ? (mode === "text" ? "Reading the recipe…" : "Reading the file…") : mode === "text" ? "Read recipe" : "Read file"}
+        <button className="btn primary" disabled={busy || blocked || !ready}>
+          {busy
+            ? mode === "file" ? "Reading the file…" : mode === "link" ? "Reading the page…" : "Reading the recipe…"
+            : mode === "file" ? "Read file" : mode === "link" ? "Read page" : "Read recipe"}
         </button>
         <p className="muted-note" id={id + "-left"}>
           {left === null ? `${daily} a day` : out ? "No imports left today. They reset at midnight Pacific time." : `${left} of ${daily} left today`}
@@ -412,7 +449,7 @@ function DraftEditor({ draft, onGone }: { draft: DraftRow; onGone: () => void })
       <header className="draft-head">
         <div>
           <h3 id={uid + "-t"}>{title.trim() || "Untitled recipe"}</h3>
-          <p className="muted-note">From {SOURCE_WORDS[draft.source_label ?? ""] ?? "an import"}</p>
+          <p className="muted-note">From {SOURCE_WORDS[draft.source_label ?? ""] ?? draft.source_label ?? "an import"}</p>
         </div>
         {status.incomplete && <span className="badge incomplete">Incomplete</span>}
       </header>

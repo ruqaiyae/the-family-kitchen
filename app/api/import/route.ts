@@ -1,9 +1,12 @@
-// Turns pasted text, a photo, a screenshot or a PDF into recipe drafts. Signed-in people only
-// (guests included), within the daily limits. Gemini copies the recipes out, our own check clears
-// anything that isn't in the source, and the results are saved as drafts the person reviews before
-// they become recipes. The text or file itself is never stored.
+// Turns pasted text, a photo, a screenshot, a PDF or a website link into recipe drafts. Signed-in
+// people only (guests included). Gemini copies the recipes out (or, for most recipe websites, the
+// recipe is read from the data the site publishes, with no AI), our own check clears anything that
+// isn't in the source, and the results are saved as drafts the person reviews before they become
+// recipes. The text, file or page itself is never stored; for links, the address is.
 import { extractRecipes, GeminiError, type Source } from "@/lib/gemini";
-import { checkRecipe } from "@/lib/importCheck";
+import { checkRecipe, type RawRecipe } from "@/lib/importCheck";
+import { checkUrl, fetchPage, PageError } from "@/lib/fetchPage";
+import { readableText, recipesFromStructuredData } from "@/lib/recipePage";
 import { createClient } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
@@ -36,17 +39,68 @@ function pdfPages(b: Uint8Array): number {
   return (Buffer.from(b).toString("latin1").match(/\/Type\s*\/Page(?![a-zA-Z])/g) ?? []).length;
 }
 
-type Input = { source: Source; kind: "text" | "photo" | "pdf" } | { error: string; status: number };
+type Input =
+  | { source: Source; kind: "text" | "photo" | "pdf" }
+  | { url: URL; kind: "link" }
+  | { error: string; status: number };
+
+const PAGE_ERRORS: Record<PageError["reason"], string> = {
+  bad_url: "That doesn't look like a web address. Copy it from your browser's address bar.",
+  private: "That address isn't a public web page.",
+  refused: "That site didn't let us read the page. Copy the recipe and paste it instead.",
+  not_found: "That page wasn't found. Check the link.",
+  not_html: "That link isn't a web page. If it's a PDF or a photo, use the Photo or PDF option.",
+  too_big: "That page is too big to read. Copy the recipe and paste it instead.",
+  timeout: "That site took too long to answer. Try again, or paste the recipe instead.",
+  unreachable: "We couldn't open that page. Check the link, or paste the recipe instead.",
+};
+
+// Sites that only show recipes to signed-in visitors or inside videos.
+const UNSUPPORTED: [RegExp, string][] = [
+  [/(^|\.)instagram\.com$/, "Instagram posts can't be read from a link. Copy the caption and paste it instead."],
+  [/(^|\.)(youtube\.com|youtu\.be)$/, "YouTube videos can't be read from a link yet. If the recipe is in the description, paste that instead."],
+  [/(^|\.)tiktok\.com$/, "TikTok videos can't be read from a link. If the recipe is in the caption, paste that instead."],
+  [/(^|\.)(facebook\.com|fb\.watch)$/, "Facebook posts can't be read from a link. Copy the recipe and paste it instead."],
+];
+
+/**
+ * The same recipe page however it was shared: no #anchor, no tracking tags, no trailing slash,
+ * host in lower case, http and https treated alike.
+ */
+function canonicalUrl(url: URL): string {
+  const u = new URL(url.toString());
+  u.hash = "";
+  u.hostname = u.hostname.toLowerCase();
+  u.protocol = "https:";
+  if (u.pathname.length > 1) u.pathname = u.pathname.replace(/\/+$/, "");
+  for (const k of [...u.searchParams.keys()]) {
+    if (/^(utm_|fbclid$|gclid$|mc_|igsh|si$|ref$|ref_)/i.test(k)) u.searchParams.delete(k);
+  }
+  return u.toString().slice(0, 2000);
+}
 
 async function readInput(request: Request): Promise<Input> {
   const type = request.headers.get("content-type") ?? "";
   if (type.startsWith("application/json")) {
     let text = "";
+    let link = "";
     try {
-      const body = (await request.json()) as { text?: unknown };
+      const body = (await request.json()) as { text?: unknown; url?: unknown };
       text = typeof body.text === "string" ? body.text.trim() : "";
+      link = typeof body.url === "string" ? body.url.trim() : "";
     } catch {
       return { error: "That didn't come through. Try again.", status: 400 };
+    }
+    if (link) {
+      let url: URL;
+      try {
+        url = checkUrl(/^https?:\/\//i.test(link) ? link : "https://" + link);
+      } catch (e) {
+        return { error: PAGE_ERRORS[e instanceof PageError ? e.reason : "bad_url"], status: 400 };
+      }
+      const blocked = UNSUPPORTED.find(([re]) => re.test(url.hostname.toLowerCase()));
+      if (blocked) return { error: blocked[1], status: 400 };
+      return { url, kind: "link" };
     }
     if (text.length < 20) return { error: "Paste a little more of the recipe: at least a line or two.", status: 400 };
     if (text.length > MAX_TEXT) {
@@ -94,30 +148,70 @@ export async function POST(request: Request) {
   const input = await readInput(request);
   if ("error" in input) return reply(input.status, { error: input.error });
 
-  // Use up one of today's imports before calling Gemini, so the limit holds even if many
-  // requests arrive at once.
-  const claim = await supabase.rpc("claim_ai_import");
-  if (claim.error) {
-    if (claim.error.message.includes("person_limit")) {
-      return reply(429, { error: "You've used all of today's imports. They reset at midnight Pacific time.", left: 0 });
-    }
-    if (claim.error.message.includes("site_limit")) {
-      return reply(429, { error: "The site has used all of today's imports. Try again tomorrow, or type the recipe in." });
-    }
-    return reply(500, { error: "Something went wrong on our side. Try again in a moment." });
-  }
-  const left = claim.data as number;
+  let source: Source | null = "source" in input ? input.source : null;
+  let fromPage: { recipes: RawRecipe[]; sourceText: string } | null = null;
+  let sourceUrl: string | null = null;
+  let label = input.kind === "text" ? "Pasted text" : input.kind === "pdf" ? "PDF" : "Photo";
 
-  let result;
-  try {
-    result = await extractRecipes(input.source);
-  } catch (e) {
-    const reason = e instanceof GeminiError ? e.reason : "failed";
-    const error =
-      reason === "busy" ? "The recipe reader is busy right now. Try again in a minute."
-      : reason === "blocked" ? "The recipe reader wouldn't read that."
-      : "The recipe reader didn't answer. Try again in a moment.";
-    return reply(502, { error, left });
+  if (input.kind === "link") {
+    // Already added? Each link is imported once, so a collection can be re-imported without copies.
+    sourceUrl = canonicalUrl(input.url);
+    const [had, waiting] = await Promise.all([
+      supabase.from("imported_sources").select("source_url").eq("source_url", sourceUrl).maybeSingle(),
+      supabase.from("recipe_drafts").select("id").eq("source_url", sourceUrl).limit(1),
+    ]);
+    if (had.data) return reply(409, { error: "You've already added the recipe from that link." });
+    if (waiting.data?.length) return reply(409, { error: "That recipe is already waiting below, in To review." });
+
+    let html: string;
+    try {
+      html = (await fetchPage(input.url)).html;
+    } catch (e) {
+      return reply(502, { error: PAGE_ERRORS[e instanceof PageError ? e.reason : "unreachable"] });
+    }
+    label = input.url.hostname.replace(/^www\./i, "").slice(0, 140);
+    // Most recipe sites publish the recipe as data for search engines: read that, no AI needed.
+    fromPage = recipesFromStructuredData(html);
+    if (!fromPage) {
+      const text = readableText(html);
+      if (text.length < 200) {
+        return reply(422, { error: "We couldn't find a recipe on that page. Copy the recipe and paste it instead." });
+      }
+      source = { text };
+    }
+  }
+
+  let left: number | null = null;
+  let result: { recipes: RawRecipe[]; sourceText: string };
+  if (fromPage) {
+    result = fromPage;
+    const l = await supabase.rpc("ai_imports_left");
+    left = l.error ? null : (l.data as number);
+  } else {
+    // Use up one of today's imports before calling Gemini, so the limit holds even if many
+    // requests arrive at once.
+    const claim = await supabase.rpc("claim_ai_import");
+    if (claim.error) {
+      if (claim.error.message.includes("person_limit")) {
+        return reply(429, { error: "You've used all of today's imports. They reset at midnight Pacific time.", left: 0 });
+      }
+      if (claim.error.message.includes("site_limit")) {
+        return reply(429, { error: "The site has used all of today's imports. Try again tomorrow, or type the recipe in." });
+      }
+      return reply(500, { error: "Something went wrong on our side. Try again in a moment." });
+    }
+    left = claim.data as number;
+
+    try {
+      result = await extractRecipes(source!);
+    } catch (e) {
+      const reason = e instanceof GeminiError ? e.reason : "failed";
+      const error =
+        reason === "busy" ? "The recipe reader is busy right now. Try again in a minute."
+        : reason === "blocked" ? "The recipe reader wouldn't read that."
+        : "The recipe reader didn't answer. Try again in a moment.";
+      return reply(502, { error, left });
+    }
   }
 
   const checked = result.recipes
@@ -126,14 +220,15 @@ export async function POST(request: Request) {
   if (!checked.length) {
     const error =
       input.kind === "text" ? "We couldn't find a recipe in that text. Check it has ingredients or steps."
+      : input.kind === "link" ? "We couldn't find a recipe on that page. Copy the recipe and paste it instead."
       : "We couldn't read a recipe in that file. Try a clearer photo, or one with the ingredients and steps in view.";
     return reply(422, { error, left });
   }
 
-  const label = input.kind === "text" ? "Pasted text" : input.kind === "pdf" ? "PDF" : "Photo";
   const { error } = await supabase.from("recipe_drafts").insert(
     checked.map((r) => ({
       source_kind: input.kind,
+      source_url: sourceUrl,
       source_label: label,
       title: r.title,
       servings: r.servings,
@@ -148,5 +243,5 @@ export async function POST(request: Request) {
   if (error) {
     return reply(500, { error: "We read the recipe but couldn't save the draft. You may have too many drafts waiting.", left });
   }
-  return reply(200, { added: checked.length, left });
+  return reply(200, { added: checked.length, left, noAi: !!fromPage });
 }

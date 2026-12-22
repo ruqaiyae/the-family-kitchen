@@ -482,3 +482,5 @@ footer a{color:var(--green);font-weight:600}
 .file-pick::file-selector-button{font:inherit;font-weight:600;margin-right:12px;padding:8px 14px;border-radius:10px;border:1px solid var(--line-strong);background:var(--surface2);color:var(--ink);cursor:pointer}
 .file-pick:focus-visible{outline:2px solid var(--green);outline-offset:1px}
 .reader-note a{color:var(--green);font-weight:600}
+.link-input{min-height:2.75rem;padding:0 12px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-weight:500;font-size:1rem;width:100%}
+.link-input:focus-visible{outline:2px solid var(--green);outline-offset:1px;border-color:var(--green)}
