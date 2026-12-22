@@ -78,12 +78,18 @@ function Importer() {
   }, [apply]);
 
   const daily = me?.isGuest ? 3 : 20;
+  // When a draft is saved or discarded its buttons go with it, so move on to the list's heading.
+  const heading = useRef<HTMLHeadingElement | null>(null);
+  const gone = (draftId: string) => {
+    setDrafts((cur) => cur?.filter((x) => x.id !== draftId) ?? null);
+    heading.current?.focus();
+  };
 
   return (
     <section className="page add-page">
       <h1 className="page-title">Add a recipe</h1>
       <p className="lede">
-        Paste a recipe or add a photo of one, and we&apos;ll lay it out for you to check. We only copy what&apos;s written: anything the recipe
+        Paste a recipe, or add a link or a photo, and we&apos;ll lay it out for you to check. We only copy what&apos;s written: anything the recipe
         doesn&apos;t say is left empty and marked, never guessed.
       </p>
 
@@ -94,15 +100,17 @@ function Importer() {
         </div>
       ) : (
         <>
-          <AddForms left={left} daily={daily} onDone={(n) => { setLeft(n); void loadDrafts(); }} />
+          <AddForms left={left} daily={daily} onDone={(n) => { if (n !== null) setLeft(n); void loadDrafts(); }} />
 
-          <h2 className="add-heading">To review</h2>
-          {loadFailed ? (
-            <div className="empty">
-              <p>Your drafts didn&apos;t load.</p>
+          <h2 className="add-heading" ref={heading} tabIndex={-1}>To review{drafts?.length ? ` (${drafts.length})` : ""}</h2>
+          {/* Drafts already on the page stay there if a refresh fails, along with any edits. */}
+          {loadFailed && (
+            <div className="empty" role="alert">
+              <p>{drafts?.length ? "The list didn't refresh, so your newest drafts may be missing." : "Your drafts didn't load."}</p>
               <button className="btn" onClick={() => void loadDrafts()}>Try again</button>
             </div>
-          ) : drafts === null ? (
+          )}
+          {loadFailed && !drafts?.length ? null : drafts === null ? (
             <p className="muted-note" role="status">Loading your drafts…</p>
           ) : !drafts.length ? (
             <div className="empty">
@@ -112,7 +120,7 @@ function Importer() {
             <ul className="drafts">
               {drafts.map((d) => (
                 <li key={d.id}>
-                  <DraftEditor draft={d} onGone={() => setDrafts((cur) => cur?.filter((x) => x.id !== d.id) ?? null)} />
+                  <DraftEditor draft={d} onGone={() => gone(d.id)} />
                 </li>
               ))}
             </ul>
@@ -296,7 +304,7 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
         <>
           <label className="field" htmlFor={id}>
             Paste a recipe
-            <span className="hint">From a message, an email, a note or a web page. One recipe or a few at once.</span>
+            <span className="hint">From a message, an email, a note or a web page. Up to 5 recipes at once.</span>
           </label>
           <textarea
             id={id}
@@ -331,7 +339,7 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
                 Paste Muse&apos;s whole reply here
                 <span className="hint">
                   We check the ingredients against the creator&apos;s words. Muse writes the steps in its own words, so each
-                  recipe says so. Posts you&apos;ve already added are skipped, and none of this uses up an import.
+                  recipe says so. Posts you&apos;ve already added are skipped.
                 </span>
               </label>
               <textarea
@@ -354,6 +362,7 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
             <span className="hint">A recipe on a food blog or cooking site. Most don&apos;t use up an import.</span>
           </label>
           <input
+            key="link"
             id={id + "-l"}
             className="link-input"
             type="text"
@@ -377,6 +386,7 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
             </span>
           </label>
           <input
+            key="file"
             ref={fileInput}
             id={id + "-f"}
             className="file-pick"
@@ -396,7 +406,11 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
             : mode === "file" ? "Read file" : mode === "link" ? "Read page" : mode === "muse" ? "Add recipes" : "Read recipe"}
         </button>
         <p className="muted-note" id={id + "-left"}>
-          {left === null ? `${daily} a day` : out ? "No imports left today. They reset at midnight Pacific time." : `${left} of ${daily} left today`}
+          {mode === "muse" ? "Doesn't use up an import"
+            : left === null ? `${daily} a day`
+            : !out ? `${left} of ${daily} left today`
+            : mode === "link" ? "No imports left today, but most recipe sites don't need one."
+            : "No imports left today. They reset at midnight Pacific time. Most website links and Instagram recipes still work."}
         </p>
       </div>
       {mode !== "muse" && (
@@ -470,6 +484,7 @@ function DraftEditor({ draft, onGone }: { draft: DraftRow; onGone: () => void })
   const [busy, setBusy] = useState<"save" | "discard" | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const nameInput = useRef<HTMLInputElement | null>(null);
 
   // The note updates as the recipe is filled in, and is saved with it.
   const ingredients = fromRows(rows);
@@ -486,8 +501,42 @@ function DraftEditor({ draft, onGone }: { draft: DraftRow; onGone: () => void })
   const servingsBad = servings.trim() !== "" && sv === null;
   const minutesBad = minutes.trim() !== "" && mins === null;
 
+  const fields = {
+    title: title.trim().slice(0, 140) || null,
+    servings: sv,
+    minutes: mins,
+    cuisine: cuisine.trim().slice(0, 40) || null,
+    collection: collection.trim().slice(0, 60) || null,
+    meal_type: mealType || null,
+    ingredients,
+    steps: cleanSteps,
+    incomplete: status.incomplete,
+    missing_note: status.missingNote,
+  };
+
+  // Edits are kept on the draft shortly after typing stops, so leaving the page doesn't lose them.
+  const snapshot = JSON.stringify(fields);
+  const kept = useRef(snapshot);
+  const keeping = useRef<Promise<void>>(Promise.resolve());
+  const [keepNote, setKeepNote] = useState("");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (snapshot === kept.current || busy) return;
+    const timer = setTimeout(() => {
+      // One at a time, so an older edit can never land after a newer one.
+      keeping.current = keeping.current.then(async () => {
+        const { error: err } = await createClient().from("recipe_drafts").update(JSON.parse(snapshot)).eq("id", draft.id);
+        if (!err) kept.current = snapshot;
+        else setTimeout(() => setRetry((n) => n + 1), 5000);
+        setKeepNote(err ? "Your edits aren't kept yet. Check your connection before you leave this page." : "Your edits are kept in this draft.");
+      });
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [snapshot, busy, draft.id, retry]);
+
   async function save() {
     if (!title.trim()) {
+      nameInput.current?.focus();
       setError(SAVE_ERRORS.needs_title);
       return;
     }
@@ -498,22 +547,9 @@ function DraftEditor({ draft, onGone }: { draft: DraftRow; onGone: () => void })
     if (!familyId) return;
     setBusy("save");
     setError(null);
+    await keeping.current;
     const supabase = createClient();
-    const upd = await supabase
-      .from("recipe_drafts")
-      .update({
-        title: title.trim().slice(0, 140),
-        servings: sv,
-        minutes: mins,
-        cuisine: cuisine.trim().slice(0, 40) || null,
-        collection: collection.trim().slice(0, 60) || null,
-        meal_type: mealType || null,
-        ingredients,
-        steps: cleanSteps,
-        incomplete: status.incomplete,
-        missing_note: status.missingNote,
-      })
-      .eq("id", draft.id);
+    const upd = await supabase.from("recipe_drafts").update(fields).eq("id", draft.id);
     const saved = upd.error ? upd : await supabase.rpc("save_draft", { draft_id: draft.id, fid: familyId });
     if (saved.error) {
       setBusy(null);
@@ -568,7 +604,7 @@ function DraftEditor({ draft, onGone }: { draft: DraftRow; onGone: () => void })
       <div className="draft-grid">
         <label className="field wide">
           Name
-          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140} aria-invalid={!!error && !title.trim()} />
+          <input ref={nameInput} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140} aria-invalid={!!error && !title.trim()} />
         </label>
         <label className="field">
           Serves
@@ -584,7 +620,7 @@ function DraftEditor({ draft, onGone }: { draft: DraftRow; onGone: () => void })
         </label>
         <label className="field">
           Collection
-          <input value={collection} onChange={(e) => setCollection(e.target.value)} maxLength={60} list={uid + "-c"} placeholder="e.g. Weeknight dinners" />
+          <input value={collection} onChange={(e) => setCollection(e.target.value)} maxLength={60} list={uid + "-c"} placeholder="e.g. Dinners" />
           <datalist id={uid + "-c"}>
             {collections.map((c) => <option key={c} value={c} />)}
           </datalist>
@@ -608,7 +644,8 @@ function DraftEditor({ draft, onGone }: { draft: DraftRow; onGone: () => void })
                 <input
                   value={r.amount}
                   onChange={(e) => setRow(r.key, { amount: e.target.value })}
-                  placeholder={r.missing ? "Not in source" : "Amount"}
+                  maxLength={80}
+                  placeholder={r.missing ? "Not given" : "Amount"}
                   className={r.missing && !r.amount.trim() ? "is-missing" : undefined}
                 />
               </label>
@@ -676,13 +713,14 @@ function DraftEditor({ draft, onGone }: { draft: DraftRow; onGone: () => void })
               <button className="btn danger" onClick={() => void discard()} disabled={!!busy}>
                 {busy === "discard" ? "Discarding…" : "Yes, discard it"}
               </button>
-              <button className="btn" onClick={() => setConfirmDiscard(false)} disabled={!!busy}>Keep it</button>
+              <button className="btn" autoFocus onClick={() => setConfirmDiscard(false)} disabled={!!busy}>Keep it</button>
             </>
           ) : (
             <button className="btn" onClick={() => setConfirmDiscard(true)} disabled={!!busy}>Discard</button>
           )}
         </div>
         <p className="form-error" role="alert">{error ?? ""}</p>
+        <p className="muted-note keep-note" role="status">{keepNote}</p>
       </div>
     </article>
   );

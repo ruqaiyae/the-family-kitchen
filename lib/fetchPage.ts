@@ -86,7 +86,7 @@ export function checkUrl(raw: string): URL {
   return url;
 }
 
-function get(url: URL): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Readable }> {
+function get(url: URL, msLeft: number): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Readable }> {
   return new Promise((resolve, reject) => {
     const lib = url.protocol === "https:" ? https : http;
     const req = lib.get(
@@ -99,19 +99,22 @@ function get(url: URL): Promise<{ status: number; headers: http.IncomingHttpHead
           "Accept-Encoding": "gzip, deflate, br",
           "Accept-Language": "en",
         },
-        timeout: TIMEOUT_MS,
       },
-      (res) => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: res }),
+      (res) => {
+        clearTimeout(timer);
+        resolve({ status: res.statusCode ?? 0, headers: res.headers, body: res });
+      },
     );
-    req.on("timeout", () => req.destroy(new PageError("timeout")));
+    const timer = setTimeout(() => req.destroy(new PageError("timeout")), msLeft);
     req.on("error", (e: NodeJS.ErrnoException) => {
+      clearTimeout(timer);
       if (e instanceof PageError) reject(e);
       else reject(new PageError(e.code === "EPRIVATE" ? "private" : "unreachable"));
     });
   });
 }
 
-async function readBody(res: { headers: http.IncomingHttpHeaders; body: Readable }): Promise<string> {
+async function readBody(res: { headers: http.IncomingHttpHeaders; body: Readable }, msLeft: number): Promise<string> {
   const enc = String(res.headers["content-encoding"] ?? "").toLowerCase();
   let stream: Readable = res.body;
   if (enc === "gzip" || enc === "x-gzip") stream = res.body.pipe(zlib.createGunzip());
@@ -120,7 +123,7 @@ async function readBody(res: { headers: http.IncomingHttpHeaders; body: Readable
 
   const chunks: Buffer[] = [];
   let size = 0;
-  const deadline = setTimeout(() => stream.destroy(new PageError("timeout")), TIMEOUT_MS);
+  const deadline = setTimeout(() => stream.destroy(new PageError("timeout")), msLeft);
   try {
     for await (const chunk of stream) {
       size += (chunk as Buffer).length;
@@ -146,8 +149,11 @@ async function readBody(res: { headers: http.IncomingHttpHeaders; body: Readable
 /** The page's HTML and the address it ended up at after redirects. */
 export async function fetchPage(start: URL): Promise<{ html: string; finalUrl: URL }> {
   let url = start;
+  // One time limit for everything, redirects included, so there's time left to read the recipe.
+  const end = Date.now() + TIMEOUT_MS;
+  const msLeft = () => Math.max(1, end - Date.now());
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const res = await get(url);
+    const res = await get(url, msLeft());
     if (res.status >= 300 && res.status < 400 && res.headers.location) {
       res.body.resume();
       url = checkUrl(new URL(res.headers.location, url).toString());
@@ -170,7 +176,7 @@ export async function fetchPage(start: URL): Promise<{ html: string; finalUrl: U
       res.body.resume();
       throw new PageError("not_html");
     }
-    return { html: await readBody(res), finalUrl: url };
+    return { html: await readBody(res, msLeft()), finalUrl: url };
   }
   throw new PageError("unreachable");
 }

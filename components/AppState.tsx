@@ -131,7 +131,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const toast = useCallback((msg: string) => {
     setToastMessage(msg);
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToastMessage(null), 3200);
+    toastTimer.current = setTimeout(() => setToastMessage(null), Math.max(3200, msg.length * 70));
   }, []);
 
   /** Today's date, read once per visit; the planner and grocery list open on it. */

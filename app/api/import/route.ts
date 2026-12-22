@@ -18,6 +18,10 @@ const MAX_MUSE = 200_000;
 // the browser before they're sent, so this only limits PDFs and photos that can't be shrunk.
 const MAX_FILE = 4 * 1024 * 1024;
 const MAX_PDF_PAGES = 10;
+// The same number as the database's own rule for recipe_drafts.
+const MAX_DRAFTS = 300;
+// Added when the reader was asked but nothing came of it, so the count going down isn't a surprise.
+const COUNTED = " It still counted as one of today's imports.";
 
 function reply(status: number, body: Record<string, unknown>) {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -146,7 +150,7 @@ export async function POST(request: Request) {
   // Only from our own pages. Browsers don't send sign-in cookies along with posts from other sites,
   // and this also turns away any request that says it came from somewhere else.
   const origin = request.headers.get("origin");
-  if (origin && new URL(origin).host !== request.headers.get("host")) {
+  if (origin && (!URL.canParse(origin) || new URL(origin).host !== request.headers.get("host"))) {
     return reply(403, { error: "Add recipes from The Family Kitchen itself." });
   }
 
@@ -156,6 +160,13 @@ export async function POST(request: Request) {
 
   const input = await readInput(request);
   if ("error" in input) return reply(input.status, { error: input.error });
+
+  // No room for more drafts? Say so now, before an import is used up.
+  const waitingNow = await supabase.rpc("my_draft_count");
+  if (!waitingNow.error && (waitingNow.data as number) >= MAX_DRAFTS) {
+    return reply(409, { error: `You have ${MAX_DRAFTS} recipes waiting in To review. Save or discard some first.` });
+  }
+
   if (input.kind === "muse") return importMuse(supabase, input.muse);
 
   let source: Source | null = "source" in input ? input.source : null;
@@ -170,6 +181,7 @@ export async function POST(request: Request) {
       supabase.from("imported_sources").select("source_url").eq("source_url", sourceUrl).maybeSingle(),
       supabase.from("recipe_drafts").select("id").eq("source_url", sourceUrl).limit(1),
     ]);
+    if (had.error || waiting.error) return reply(500, { error: "Something went wrong on our side. Try again in a moment." });
     if (had.data) return reply(409, { error: "You've already added the recipe from that link." });
     if (waiting.data?.length) return reply(409, { error: "That recipe is already waiting below, in To review." });
 
@@ -203,10 +215,10 @@ export async function POST(request: Request) {
     const claim = await supabase.rpc("claim_ai_import");
     if (claim.error) {
       if (claim.error.message.includes("person_limit")) {
-        return reply(429, { error: "You've used all of today's imports. They reset at midnight Pacific time.", left: 0 });
+        return reply(429, { error: "You've used all of today's imports. They reset at midnight Pacific time. Most website links and Instagram recipes still work.", left: 0 });
       }
       if (claim.error.message.includes("site_limit")) {
-        return reply(429, { error: "The site has used all of today's imports. Try again tomorrow, or type the recipe in." });
+        return reply(429, { error: "The whole site has used up today's imports. They reset at midnight Pacific time. Most website links and Instagram recipes still work.", left: 0 });
       }
       return reply(500, { error: "Something went wrong on our side. Try again in a moment." });
     }
@@ -219,8 +231,9 @@ export async function POST(request: Request) {
       const error =
         reason === "busy" ? "The recipe reader is busy right now. Try again in a minute."
         : reason === "blocked" ? "The recipe reader wouldn't read that."
+        : reason === "too_long" ? "That's too much to read at once. Try one recipe at a time."
         : "The recipe reader didn't answer. Try again in a moment.";
-      return reply(502, { error, left });
+      return reply(502, { error: error + COUNTED, left });
     }
   }
 
@@ -232,7 +245,7 @@ export async function POST(request: Request) {
       input.kind === "text" ? "We couldn't find a recipe in that text. Check it has ingredients or steps."
       : input.kind === "link" ? "We couldn't find a recipe on that page. Copy the recipe and paste it instead."
       : "We couldn't read a recipe in that file. Try a clearer photo, or one with the ingredients and steps in view.";
-    return reply(422, { error, left });
+    return reply(422, { error: fromPage ? error : error + COUNTED, left });
   }
 
   const { error } = await supabase.from("recipe_drafts").insert(
@@ -251,7 +264,7 @@ export async function POST(request: Request) {
     })),
   );
   if (error) {
-    return reply(500, { error: "We read the recipe but couldn't save the draft. You may have too many drafts waiting.", left });
+    return reply(500, { error: "We read the recipe but couldn't save the draft. Try again in a moment.", left });
   }
   return reply(200, { added: checked.length, left, noAi: !!fromPage });
 }
@@ -306,6 +319,6 @@ async function importMuse(supabase: Awaited<ReturnType<typeof createClient>>, te
       missing_note: r.missingNote,
     })),
   );
-  if (error) return reply(500, { error: "We read the recipes but couldn't save them. You may have too many drafts waiting." });
+  if (error) return reply(500, { error: "We read the recipes but couldn't save them. Try again in a moment." });
   return reply(200, { added: fresh.length, skipped, empty: read.empty, noAi: true, muse: true });
 }

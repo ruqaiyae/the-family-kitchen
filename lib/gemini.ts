@@ -71,7 +71,7 @@ const FILE_SCHEMA = {
 
 /** Why a Gemini call didn't work, in words the import route can turn into a message. */
 export class GeminiError extends Error {
-  constructor(public reason: "busy" | "blocked" | "failed" | "no_key") {
+  constructor(public reason: "busy" | "blocked" | "too_long" | "failed" | "no_key") {
     super(reason);
   }
 }
@@ -89,9 +89,9 @@ export async function extractRecipes(source: Source): Promise<{ recipes: RawReci
     ? { inlineData: { mimeType: source.file.mimeType, data: Buffer.from(source.file.data).toString("base64") } }
     : { text: source.text };
 
-  let res: Response;
-  try {
-    res = await fetch(URL, {
+  const signal = AbortSignal.timeout(45_000);
+  const ask = () =>
+    fetch(URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({
@@ -99,8 +99,17 @@ export async function extractRecipes(source: Source): Promise<{ recipes: RawReci
         contents: [{ role: "user", parts: [part] }],
         generationConfig: { temperature: 0, responseMimeType: "application/json", responseJsonSchema: isFile ? FILE_SCHEMA : TEXT_SCHEMA },
       }),
-      signal: AbortSignal.timeout(50_000),
+      signal,
     });
+
+  let res: Response;
+  try {
+    res = await ask();
+    // Google is sometimes overloaded for a moment. One more try saves the person an import.
+    if (res.status === 500 || res.status === 503) {
+      await new Promise((r) => setTimeout(r, 2000));
+      res = await ask();
+    }
   } catch {
     throw new GeminiError("failed");
   }
@@ -111,6 +120,7 @@ export async function extractRecipes(source: Source): Promise<{ recipes: RawReci
   const body = (await res.json()) as Reply;
   if (body.promptFeedback?.blockReason) throw new GeminiError("blocked");
   const cand = body.candidates?.[0];
+  if (cand?.finishReason === "MAX_TOKENS") throw new GeminiError("too_long");
   if (cand?.finishReason && cand.finishReason !== "STOP") throw new GeminiError(cand.finishReason === "SAFETY" ? "blocked" : "failed");
   const out = cand?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
   try {

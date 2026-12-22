@@ -494,3 +494,11 @@ footer a{color:var(--green);font-weight:600}
 .muse-steps .btn{display:inline-flex}
 .draft-source-note{margin:0;border-left:3px solid var(--green);padding:6px 12px;font-size:.95rem}
 .draft-head a{color:var(--green);font-weight:600}
+.add-heading:focus{outline:none}
+.keep-note{margin:0}
+.keep-note:empty{display:none}
+.draft h3,.draft-head .muted-note,.draft-note,.draft-source-note{overflow-wrap:anywhere}
+@media (prefers-color-scheme: dark){.ing-row input.is-missing::placeholder{color:#E9B872}}
+/* Under 16px, iPhones zoom the page in when the box is tapped. */
+@media (max-width:640px){.paste-form textarea.muse-prompt{font-size:1rem}}
+@media (max-width:600px){.draft-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.draft-grid input,.draft-grid select{width:100%;min-width:0}}
