@@ -8,7 +8,7 @@ import heroImg from "@/images/recipes/chicken-biryani.jpg";
 import { useApp } from "./AppState";
 import { TurnstileNote, useTurnstile } from "./Turnstile";
 
-export function Gate({ page, children }: { page: "home" | "planner" | "groceries"; children: React.ReactNode }) {
+export function Gate({ page, children }: { page: "home" | "planner" | "groceries" | "add"; children: React.ReactNode }) {
   const { status, reload } = useApp();
 
   if (status === "loading") {
@@ -101,16 +101,22 @@ function Welcome() {
   );
 }
 
-function SignInPrompt({ page }: { page: "planner" | "groceries" }) {
-  const what = page === "planner" ? "meal planner" : "grocery list";
+const PROMPTS = {
+  planner: { title: "Meal planner", text: "Sign in to see your meal planner, or look around as a guest first.", next: "/calendar" },
+  groceries: { title: "Groceries", text: "Sign in to see your grocery list, or look around as a guest first.", next: "/groceries" },
+  add: { title: "Add a recipe", text: "Sign in to add recipes to your family's book, or try it as a guest first.", next: "/add" },
+};
+
+function SignInPrompt({ page }: { page: "planner" | "groceries" | "add" }) {
+  const p = PROMPTS[page];
   return (
     <section className="page gate-note">
-      <h1 className="page-title">{page === "planner" ? "Meal planner" : "Groceries"}</h1>
-      <p>Sign in to see your {what}, or look around as a guest first.</p>
+      <h1 className="page-title">{p.title}</h1>
+      <p>{p.text}</p>
       <div className="welcome-actions">
         <GuestButton />
         <div className="welcome-links">
-          <Link className="btn" href={page === "planner" ? "/login?next=/calendar" : "/login?next=/groceries"}>Sign in</Link>
+          <Link className="btn" href={"/login?next=" + p.next}>Sign in</Link>
           <Link className="btn" href="/signup">Make an account</Link>
         </div>
       </div>

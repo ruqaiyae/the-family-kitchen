@@ -68,6 +68,11 @@ function Recipes() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
+          {activeFamily && (
+            <div className="hero-actions">
+              <Link className="btn primary" href="/add">Add a recipe</Link>
+            </div>
+          )}
         </div>
 
         {tonight && todayPlan?.main ? (
@@ -110,7 +115,8 @@ function Recipes() {
         </div>
       ) : !RECIPES.length ? (
         <div className="empty">
-          <p>{activeFamily.name} has no recipes yet. Adding recipes from a link, a photo or pasted text is the next feature on the way.</p>
+          <p>{activeFamily.name} has no recipes yet. Paste one in or add a photo, and we&apos;ll lay it out for you to check.</p>
+          <Link className="btn primary" href="/add">Add a recipe</Link>
         </div>
       ) : (
       <>
@@ -169,7 +175,7 @@ function RecipeCard({ r, onView, onAdd }: { r: Recipe; onView: () => void; onAdd
           <span className="initial" aria-hidden="true">{r.title.charAt(0)}</span>
         )}
         <span className="shade">
-          <span className="c-coll">{r.collection}</span>
+          {r.collection && <span className="c-coll">{r.collection}</span>}
           <span className="c-title">{r.title}</span>
           <span className="c-meta">
             {[r.minutes ? r.minutes + " min" : "", r.servings ? "Serves " + r.servings : "", r.cuisine].filter(Boolean).join(" · ")}

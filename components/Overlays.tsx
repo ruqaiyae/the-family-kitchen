@@ -115,12 +115,12 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
           )}
           <div className="r-info">
             <div className="tags">
-              <span className="tag coll">{r.collection}</span>
+              {r.collection && <span className="tag coll">{r.collection}</span>}
               {r.cuisine && <span className="tag">{r.cuisine}</span>}
               {r.healthy && <span className="tag">Healthy</span>}
             </div>
             <h2 id="modalTitle">{r.title}</h2>
-            <p>{r.description}</p>
+            {r.description && <p>{r.description}</p>}
             <div className="facts">
               <div><span>Time</span><b>{r.minutes ? r.minutes + " min" : "Not given"}</b></div>
               <div><span>Base recipe serves</span><b>{r.servings ?? "Not given"}</b></div>
@@ -141,7 +141,7 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
               </div>
             )}
             <div>
-              <button className="btn primary" onClick={() => setOverlay({ kind: "dayPicker", recipeId: r.id, servings })}>
+              <button className="btn primary" onClick={() => setOverlay({ kind: "dayPicker", recipeId: r.id, servings: r.servings ? servings : undefined })}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <rect x="3" y="5" width="18" height="16" rx="3" />
                   <path d="M3 10h18M8 3v4M16 3v4" />
@@ -159,7 +159,7 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
                 <button aria-label="Fewer servings" disabled={!r.servings} onClick={() => servings > 1 && setServings(servings - 1)}>
                   −
                 </button>
-                <span aria-live="polite">Serves {servings}</span>
+                <span aria-live="polite">{r.servings ? `Serves ${servings}` : "Servings not given"}</span>
                 <button aria-label="More servings" disabled={!r.servings} onClick={() => servings < 12 && setServings(servings + 1)}>
                   +
                 </button>
@@ -170,7 +170,7 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
                 <li key={idx}>
                   <span>{i.name}</span>
                   <b>
-                    {i.qty === null ? "" : fmtQty(i.qty * scale)}
+                    {i.qty === null ? i.amountText : fmtQty(i.qty * scale)}
                     {i.qty !== null && i.unit ? " " + i.unit : ""}
                   </b>
                 </li>

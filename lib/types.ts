@@ -9,6 +9,8 @@ export type Ingredient = {
   qty: number | null;
   /** Empty string when the amount is a count, e.g. "1 yellow onion". */
   unit: string;
+  /** The amount as the source wrote it when it isn't a plain number, e.g. "to taste" or "2 to 3". */
+  amountText: string;
   category: Category;
 };
 

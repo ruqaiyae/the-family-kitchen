@@ -34,6 +34,7 @@ function toIngredient(raw: unknown): Ingredient | null {
     name: o.name,
     qty: typeof o.qty === "number" ? o.qty : null,
     unit: typeof o.unit === "string" ? o.unit : "",
+    amountText: typeof o.amountText === "string" ? o.amountText : "",
     category: CATEGORIES.includes(o.category as Category) ? (o.category as Category) : "Pantry",
   };
 }
