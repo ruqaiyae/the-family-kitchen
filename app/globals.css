@@ -353,7 +353,7 @@ body.no-scroll{overflow:hidden}
 .auth-page{max-width:460px;margin:48px auto 24px}
 .auth-page.wide{max-width:880px}
 .auth-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:28px;box-shadow:var(--shadow)}
-.auth-card h1{margin:0 0 8px;font-size:2rem}
+.auth-card h1{margin:0 0 8px;font-size:2rem;line-height:1.15}
 .auth-card h2{margin:0 0 4px;font-size:1.3rem}
 .auth-card .lede{font-size:1rem;margin-bottom:20px}
 .auth-form{display:flex;flex-direction:column;gap:14px;margin-top:8px}
@@ -533,3 +533,18 @@ div.comments-state{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .comment-tools button:hover{color:var(--ink)}
 @media (max-width:600px){.comments{padding:24px 20px calc(24px + env(safe-area-inset-bottom))}}
 .page-title:focus{outline:none}
+
+/* ---------- Connecting Muse ---------- */
+.connect-page{max-width:640px}
+.muse-steps p{margin:0}
+.copy-box{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.copy-box p{flex:1 1 100%;overflow-wrap:anywhere;font-size:.95rem;user-select:all}
+.copy-box .muted-note{margin:0}
+.connected{border-top:1px solid var(--line);margin-top:24px;padding-top:20px;display:grid;gap:10px}
+.connected h2{margin:0}
+.connected p{margin:0}
+.connected ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.connected li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.connected li>span:first-child{display:grid;overflow-wrap:anywhere;min-width:0}
+.approve-list{margin:0 0 18px;padding-left:1.2em;display:grid;gap:6px}
+.approve-who{overflow-wrap:anywhere}

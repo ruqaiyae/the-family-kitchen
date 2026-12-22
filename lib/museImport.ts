@@ -107,9 +107,14 @@ function checkOne(r: Record<string, unknown>): MuseDraft {
   };
 }
 
-/** Every recipe in Muse's reply, read and checked. Ones with no ingredients and no steps are left out. */
-export function readMuseReply(reply: string): { drafts: MuseDraft[]; empty: number } {
-  const recipes = parseReply(reply).filter((r): r is Record<string, unknown> => !!r && typeof r === "object");
+/** Every recipe in Muse's pasted reply, read and checked. */
+export function readMuseReply(reply: string) {
+  return readMuseRecipes(parseReply(reply));
+}
+
+/** Recipes from Muse, read and checked. Ones with no ingredients and no steps are left out. */
+export function readMuseRecipes(list: unknown[]): { drafts: MuseDraft[]; empty: number } {
+  const recipes = list.filter((r): r is Record<string, unknown> => !!r && typeof r === "object");
   const drafts = recipes.map(checkOne).filter((d) => d.ingredients.length || d.steps.length);
   return { drafts, empty: recipes.length - drafts.length };
 }
