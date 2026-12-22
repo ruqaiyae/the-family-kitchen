@@ -19,10 +19,25 @@ export type GroceryItem = {
   from: string[];
 };
 
-/** Shows whole numbers as they are and everything else to one decimal place. */
+/** "1 1/2" for 1.5, "1/4" for 0.25: the nearest common kitchen fraction within `tolerance`, or null. */
+export function asFraction(q: number, tolerance: number): string | null {
+  const whole = Math.floor(q);
+  const part = q - whole;
+  for (const d of [2, 3, 4, 8]) {
+    const n = Math.round(part * d);
+    if (n > 0 && n < d && Math.abs(part - n / d) <= tolerance) {
+      const g = n % 2 === 0 && d % 2 === 0 ? 2 : 1;
+      const frac = n / g + "/" + d / g;
+      return whole ? whole + " " + frac : frac;
+    }
+  }
+  return null;
+}
+
+/** Whole numbers as they are, common fractions as fractions ("1/4"), anything else to one decimal place. */
 export function fmtQty(q: number): string {
   if (q === Math.round(q)) return String(Math.round(q));
-  return String(Math.round(q * 10) / 10);
+  return asFraction(q, 0.02) ?? String(Math.round(q * 10) / 10);
 }
 
 /**

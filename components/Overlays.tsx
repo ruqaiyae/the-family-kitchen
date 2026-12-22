@@ -115,12 +115,12 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
           )}
           <div className="r-info">
             <div className="tags">
-              <span className="tag coll">{r.collection}</span>
+              {r.collection && <span className="tag coll">{r.collection}</span>}
               {r.cuisine && <span className="tag">{r.cuisine}</span>}
               {r.healthy && <span className="tag">Healthy</span>}
             </div>
             <h2 id="modalTitle">{r.title}</h2>
-            <p>{r.description}</p>
+            {r.description && <p>{r.description}</p>}
             <div className="facts">
               <div><span>Time</span><b>{r.minutes ? r.minutes + " min" : "Not given"}</b></div>
               <div><span>Base recipe serves</span><b>{r.servings ?? "Not given"}</b></div>
@@ -170,7 +170,7 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
                 <li key={idx}>
                   <span>{i.name}</span>
                   <b>
-                    {i.qty === null ? "" : fmtQty(i.qty * scale)}
+                    {i.qty === null ? i.amountText : fmtQty(i.qty * scale)}
                     {i.qty !== null && i.unit ? " " + i.unit : ""}
                   </b>
                 </li>
