@@ -14,5 +14,5 @@ for t in "$ROOT"/supabase/tests/*_test.sql; do
   echo "== $(basename "$t")"
   psql -h "$DIR" -p 55432 -U postgres -tA -f "$t" | grep -E '^(PASS|FAIL)|passed,'
   # Each test file starts from an empty database.
-  psql -h "$DIR" -p 55432 -U postgres -q -c "truncate auth.users cascade; truncate public.families, public.planners cascade; drop table if exists public.results; drop function if exists public.expect(boolean,text); drop function if exists public.expect_error(text,text);" >/dev/null 2>&1
+  psql -h "$DIR" -p 55432 -U postgres -q -c "truncate auth.users cascade; truncate public.families, public.planners cascade; delete from storage.objects; drop table if exists public.results; drop function if exists public.expect(boolean,text); drop function if exists public.expect_error(text,text);" >/dev/null 2>&1
 done
