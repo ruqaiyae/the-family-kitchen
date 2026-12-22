@@ -6,15 +6,13 @@
 // stays empty and is listed in the draft's "Incomplete" note.
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { collectionsOf, SLOTS } from "@/lib/data";
-import { asFraction } from "@/lib/grocery";
-import { missingFrom, splitAmount, type DraftIngredient } from "@/lib/importCheck";
+import { collectionsOf } from "@/lib/data";
+import type { DraftIngredient } from "@/lib/importCheck";
 import { createClient } from "@/lib/supabase/client";
-import type { Category, SlotKey } from "@/lib/types";
+import type { SlotKey } from "@/lib/types";
 import { useApp } from "./AppState";
 import { Gate } from "./Gate";
-
-const AISLES: Category[] = ["Produce", "Protein", "Dairy", "Bakery", "Pantry"];
+import { NEEDS_NAME, RecipeFields, useRecipeForm } from "./RecipeFields";
 
 type DraftRow = {
   id: string;
@@ -425,46 +423,10 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
   );
 }
 
-type IngRow = { key: number; name: string; amount: string; category: Category; missing: boolean };
-
-let nextKey = 1;
-
-/** The amount exactly as stored, so saving without edits never changes it: "1/4", never "0.3". */
-function exactQty(q: number): string {
-  if (q === Math.round(q)) return String(q);
-  return asFraction(q, 0.0015) ?? String(q);
-}
-
-function toRows(ings: DraftIngredient[]): IngRow[] {
-  return ings.map((i) => ({
-    key: nextKey++,
-    name: i.name,
-    amount: i.qty !== null ? exactQty(i.qty) + (i.unit ? " " + i.unit : "") : i.amountText ?? "",
-    category: i.category,
-    missing: !!i.missing,
-  }));
-}
-
-function fromRows(rows: IngRow[]): DraftIngredient[] {
-  return rows
-    .filter((r) => r.name.trim())
-    .map((r) => {
-      const amount = r.amount.trim();
-      const split = amount ? splitAmount(amount) : { qty: null, unit: "", amountText: "" };
-      // Still missing only if the source left it out and nobody has filled it in.
-      return { name: r.name.trim().slice(0, 80), category: r.category, ...split, ...(r.missing && !amount ? { missing: true } : {}) };
-    });
-}
-
-function numOrNull(s: string, max: number): number | null {
-  const n = Number(s);
-  return s.trim() && Number.isInteger(n) && n >= 1 && n <= max ? n : null;
-}
-
 const SOURCE_WORDS: Record<string, string> = { "Pasted text": "pasted text", Photo: "a photo", PDF: "a PDF" };
 
 const SAVE_ERRORS: Record<string, string> = {
-  needs_title: "Give the recipe a name first.",
+  needs_title: NEEDS_NAME,
   not_in_family: "You're no longer in that family. Pick another one.",
   draft_not_found: "This draft has already been saved or discarded.",
 };
@@ -472,48 +434,23 @@ const SAVE_ERRORS: Record<string, string> = {
 function DraftEditor({ draft, onGone }: { draft: DraftRow; onGone: () => void }) {
   const { families, activeFamily, familyRecipes, reload, toast, setActiveFamilyId } = useApp();
   const uid = useId();
-  const [title, setTitle] = useState(draft.title ?? "");
-  const [servings, setServings] = useState(draft.servings?.toString() ?? "");
-  const [minutes, setMinutes] = useState(draft.minutes?.toString() ?? "");
-  const [cuisine, setCuisine] = useState(draft.cuisine ?? "");
-  const [collection, setCollection] = useState(draft.collection ?? "");
-  const [mealType, setMealType] = useState<SlotKey | "">(draft.meal_type ?? "");
-  const [rows, setRows] = useState<IngRow[]>(() => toRows(draft.ingredients ?? []));
-  const [steps, setSteps] = useState<string[]>(draft.steps ?? []);
+  const form = useRecipeForm({
+    title: draft.title ?? "",
+    servings: draft.servings,
+    minutes: draft.minutes,
+    cuisine: draft.cuisine ?? "",
+    collection: draft.collection ?? "",
+    mealType: draft.meal_type,
+    ingredients: draft.ingredients ?? [],
+    steps: draft.steps ?? [],
+    incomplete: draft.incomplete,
+    missingNote: draft.missing_note,
+  });
+  const { fields } = form;
   const [familyId, setFamilyId] = useState(activeFamily?.id ?? families[0]?.id ?? "");
   const [busy, setBusy] = useState<"save" | "discard" | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const nameInput = useRef<HTMLInputElement | null>(null);
-
-  // The note updates as the recipe is filled in, and is saved with it.
-  const ingredients = fromRows(rows);
-  const cleanSteps = steps.map((s) => s.trim()).filter(Boolean);
-  const sv = numOrNull(servings, 50);
-  const mins = numOrNull(minutes, 1440);
-  // Keep what the check noticed about servings ("it gives a range", "it says Makes 8 pancakes").
-  const hint = {
-    servingsRange: !!draft.missing_note?.includes("it gives a range"),
-    yieldText: draft.missing_note?.match(/number of servings \(it says "(.*?)"\)/)?.[1],
-  };
-  const status = missingFrom({ title: title.trim() || null, servings: sv, minutes: mins, ingredients, steps: cleanSteps }, hint);
-
-  const servingsBad = servings.trim() !== "" && sv === null;
-  const minutesBad = minutes.trim() !== "" && mins === null;
-
-  const fields = {
-    title: title.trim().slice(0, 140) || null,
-    servings: sv,
-    minutes: mins,
-    cuisine: cuisine.trim().slice(0, 40) || null,
-    collection: collection.trim().slice(0, 60) || null,
-    meal_type: mealType || null,
-    ingredients,
-    steps: cleanSteps,
-    incomplete: status.incomplete,
-    missing_note: status.missingNote,
-  };
-
   // Edits are kept on the draft shortly after typing stops, so leaving the page doesn't lose them.
   const snapshot = JSON.stringify(fields);
   const kept = useRef(snapshot);
@@ -535,13 +472,9 @@ function DraftEditor({ draft, onGone }: { draft: DraftRow; onGone: () => void })
   }, [snapshot, busy, draft.id, retry]);
 
   async function save() {
-    if (!title.trim()) {
-      nameInput.current?.focus();
-      setError(SAVE_ERRORS.needs_title);
-      return;
-    }
-    if (servingsBad || minutesBad) {
-      setError(servingsBad ? "Servings should be a whole number from 1 to 50." : "Time should be in whole minutes, up to 1440.");
+    const problem = form.check();
+    if (problem) {
+      setError(problem);
       return;
     }
     if (!familyId) return;
@@ -576,17 +509,11 @@ function DraftEditor({ draft, onGone }: { draft: DraftRow; onGone: () => void })
     onGone();
   }
 
-  function setRow(key: number, patch: Partial<IngRow>) {
-    setRows((cur) => cur.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  }
-
-  const collections = collectionsOf(familyRecipes);
-
   return (
     <article className="draft" aria-labelledby={uid + "-t"}>
       <header className="draft-head">
         <div>
-          <h3 id={uid + "-t"}>{title.trim() || "Untitled recipe"}</h3>
+          <h3 id={uid + "-t"}>{fields.title ?? "Untitled recipe"}</h3>
           <p className="muted-note">
             From{" "}
             {draft.source_url ? (
@@ -596,104 +523,12 @@ function DraftEditor({ draft, onGone }: { draft: DraftRow; onGone: () => void })
             )}
           </p>
         </div>
-        {status.incomplete && <span className="badge incomplete">Incomplete</span>}
+        {fields.incomplete && <span className="badge incomplete">Incomplete</span>}
       </header>
       {draft.description && <p className="draft-source-note">{draft.description}</p>}
-      {status.missingNote && <p className="draft-note">{status.missingNote} Fill in what you know, or save it as it is.</p>}
+      {fields.missing_note && <p className="draft-note">{fields.missing_note} Fill in what you know, or save it as it is.</p>}
 
-      <div className="draft-grid">
-        <label className="field wide">
-          Name
-          <input ref={nameInput} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140} aria-invalid={!!error && !title.trim()} />
-        </label>
-        <label className="field">
-          Serves
-          <input inputMode="numeric" value={servings} onChange={(e) => setServings(e.target.value)} aria-invalid={servingsBad} />
-        </label>
-        <label className="field">
-          Minutes
-          <input inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-invalid={minutesBad} />
-        </label>
-        <label className="field">
-          Cuisine
-          <input value={cuisine} onChange={(e) => setCuisine(e.target.value)} maxLength={40} />
-        </label>
-        <label className="field">
-          Collection
-          <input value={collection} onChange={(e) => setCollection(e.target.value)} maxLength={60} list={uid + "-c"} placeholder="e.g. Dinners" />
-          <datalist id={uid + "-c"}>
-            {collections.map((c) => <option key={c} value={c} />)}
-          </datalist>
-        </label>
-        <label className="field">
-          Meal
-          <select value={mealType} onChange={(e) => setMealType(e.target.value as SlotKey | "")}>
-            <option value="">Not set</option>
-            {SLOTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-          </select>
-        </label>
-      </div>
-
-      <fieldset className="draft-section">
-        <legend>Ingredients</legend>
-        <ul className="ing-rows">
-          {rows.map((r, i) => (
-            <li key={r.key} className="ing-row">
-              <label className="field">
-                <span className="sr-only">Amount for ingredient {i + 1}</span>
-                <input
-                  value={r.amount}
-                  onChange={(e) => setRow(r.key, { amount: e.target.value })}
-                  maxLength={80}
-                  placeholder={r.missing ? "Not given" : "Amount"}
-                  className={r.missing && !r.amount.trim() ? "is-missing" : undefined}
-                />
-              </label>
-              <label className="field">
-                <span className="sr-only">Ingredient {i + 1}</span>
-                <input value={r.name} onChange={(e) => setRow(r.key, { name: e.target.value })} placeholder="Ingredient" maxLength={80} />
-              </label>
-              <label className="field">
-                <span className="sr-only">Aisle for ingredient {i + 1}</span>
-                <select value={r.category} onChange={(e) => setRow(r.key, { category: e.target.value as Category })}>
-                  {AISLES.map((a) => <option key={a}>{a}</option>)}
-                </select>
-              </label>
-              <button type="button" className="icon-btn" aria-label={`Remove ${r.name || "ingredient " + (i + 1)}`} onClick={() => setRows((cur) => cur.filter((x) => x.key !== r.key))}>
-                ×
-              </button>
-            </li>
-          ))}
-        </ul>
-        <button
-          type="button"
-          className="btn small"
-          disabled={rows.length >= 100}
-          onClick={() => setRows((cur) => [...cur, { key: nextKey++, name: "", amount: "", category: "Pantry", missing: false }])}
-        >
-          Add an ingredient
-        </button>
-      </fieldset>
-
-      <fieldset className="draft-section">
-        <legend>Steps</legend>
-        <ol className="step-rows">
-          {steps.map((s, i) => (
-            <li key={i} className="step-row">
-              <label className="field">
-                <span className="sr-only">Step {i + 1}</span>
-                <textarea value={s} rows={2} maxLength={2000} onChange={(e) => setSteps((cur) => cur.map((x, j) => (j === i ? e.target.value : x)))} />
-              </label>
-              <button type="button" className="icon-btn" aria-label={`Remove step ${i + 1}`} onClick={() => setSteps((cur) => cur.filter((_, j) => j !== i))}>
-                ×
-              </button>
-            </li>
-          ))}
-        </ol>
-        <button type="button" className="btn small" disabled={steps.length >= 60} onClick={() => setSteps((cur) => [...cur, ""])}>
-          Add a step
-        </button>
-      </fieldset>
+      <RecipeFields form={form} collections={collectionsOf(familyRecipes)} nameMissing={!!error && !fields.title} />
 
       <div className="draft-save">
         {families.length > 1 && (

@@ -7,18 +7,21 @@ import { defaultSlotFor, SLOT_LABEL, slotRecipes } from "@/lib/data";
 import { DOW_NAMES, fmtDayLabel, isoOf, MONTH_NAMES, parseIso } from "@/lib/dates";
 import { fmtQty } from "@/lib/grocery";
 import { useApp } from "./AppState";
+import { EditRecipe } from "./EditRecipe";
 
 export function Overlays() {
-  const { overlay, closeOverlays } = useApp();
+  const { overlay, closeOverlays, recipeById } = useApp();
 
-  // Escape closes any open pop-up.
+  // Escape closes any open pop-up. (The edit one handles Escape itself, to ask about unsaved changes.)
+  const editing = overlay?.kind === "edit";
   useEffect(() => {
+    if (editing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") closeOverlays();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [closeOverlays]);
+  }, [closeOverlays, editing]);
 
   // While a pop-up is open, the page behind it does not scroll. When the last pop-up closes,
   // keyboard focus goes back to the button that opened it, so keyboard users don't lose their place.
@@ -49,14 +52,22 @@ export function Overlays() {
   if (overlay.kind === "recipe") return <RecipeModal key={overlay.recipeId} recipeId={overlay.recipeId} />;
   if (overlay.kind === "slotPicker") return <SlotPicker iso={overlay.iso} slot={overlay.slot} />;
   if (overlay.kind === "dayPicker") return <DayPicker recipeId={overlay.recipeId} servings={overlay.servings} />;
+  if (overlay.kind === "edit") {
+    const r = recipeById(overlay.recipeId);
+    return r ? (
+      <Backdrop labelledBy="editTitle" stay>
+        <EditRecipe key={r.id} recipe={r} />
+      </Backdrop>
+    ) : null;
+  }
   return <ConfirmReplace />;
 }
 
 const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
-/** Dark backdrop; clicking it (but not the sheet inside) closes the pop-up.
+/** Dark backdrop; clicking it (but not the sheet inside) closes the pop-up, unless it should `stay`.
  *  The Tab key cycles through the pop-up's buttons instead of escaping to the page behind. */
-function Backdrop({ labelledBy, children }: { labelledBy: string; children: React.ReactNode }) {
+function Backdrop({ labelledBy, stay, children }: { labelledBy: string; stay?: boolean; children: React.ReactNode }) {
   const { closeOverlays } = useApp();
   return (
     <div
@@ -65,7 +76,7 @@ function Backdrop({ labelledBy, children }: { labelledBy: string; children: Reac
       aria-modal="true"
       aria-labelledby={labelledBy}
       onClick={(e) => {
-        if (e.target === e.currentTarget) closeOverlays();
+        if (e.target === e.currentTarget && !stay) closeOverlays();
       }}
       onKeyDown={(e) => {
         if (e.key !== "Tab") return;
@@ -97,7 +108,7 @@ function CloseX() {
 }
 
 function RecipeModal({ recipeId }: { recipeId: string }) {
-  const { setOverlay, recipeById } = useApp();
+  const { me, setOverlay, recipeById } = useApp();
   const r = recipeById(recipeId);
   const [servings, setServings] = useState(r?.servings ?? 4);
   if (!r) return null;
@@ -140,7 +151,7 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
                 <b>Incomplete.</b> {r.missingNote ?? "Some details weren't in the source, so they're left empty rather than guessed."}
               </div>
             )}
-            <div>
+            <div className="draft-buttons">
               <button className="btn primary" onClick={() => setOverlay({ kind: "dayPicker", recipeId: r.id, servings: r.servings ? servings : undefined })}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <rect x="3" y="5" width="18" height="16" rx="3" />
@@ -148,6 +159,9 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
                 </svg>
                 Add to meal planner
               </button>
+              {!!me && r.createdBy === me.id && (
+                <button className="btn" onClick={() => setOverlay({ kind: "edit", recipeId: r.id })}>Edit recipe</button>
+              )}
             </div>
           </div>
         </div>

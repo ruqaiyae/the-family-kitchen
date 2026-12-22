@@ -12,6 +12,8 @@ export type Ingredient = {
   /** The amount as the source wrote it when it isn't a plain number, e.g. "to taste" or "2 to 3". */
   amountText: string;
   category: Category;
+  /** The source gave no amount for this one, and nobody has filled it in since. */
+  missing?: boolean;
 };
 
 export type SlotKey = "breakfast" | "main" | "salad";
