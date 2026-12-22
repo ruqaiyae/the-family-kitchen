@@ -89,6 +89,10 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+// A new line, a bullet, or the end of a sentence. "2 lb. cucumbers" is one line: a "." after a
+// short unit like lb, oz or tsp doesn't end a sentence.
+const SENTENCE_BREAK = /\n|•|(?<=[!?;])\s+|(?<!\b(?:lbs?|oz|tsp|tbsp|tbs|tbl|g|gm|kg|ml|cl|dl|pt|qt|fl|pkg|approx|no|min|mins|hr|hrs|in|c|t)\.)(?<=\.)\s+/i;
+
 /**
  * The amount must be written on the same line (or sentence) as the ingredient, as a whole: "3" in
  * "2-3 chillies" doesn't count as "3 lentils". Captions with no line breaks are split by sentence.
@@ -97,7 +101,7 @@ function amountWithName(sourceText: string, amount: string, nameWords: string[])
   const a = normalize(amount);
   if (!a) return false;
   const re = new RegExp("(^|[^\\d./-])" + escapeRe(a) + "($|[^\\d/])");
-  const lines = sourceText.split(/\n|(?<=[.!?;])\s+|•/).map(normalize);
+  const lines = sourceText.split(SENTENCE_BREAK).map(normalize);
   return lines.some((line) => re.test(line) && nameWords.some((w) => hasWord(new Set(words(line)), w)));
 }
 
@@ -125,14 +129,14 @@ export function splitAmount(amount: string): { qty: number | null; unit: string;
 }
 
 /** Whole number of servings, only when the source gives one number ("Serves 4"). */
-type ServingsRead = { value: number | null; range: boolean; yieldText?: string };
+export type ServingsRead = { value: number | null; range: boolean; yieldText?: string };
 
 /**
  * Whole number of servings, only when the source gives one number of servings ("Serves 4",
  * "4 portions"). "Makes 8 pancakes" is how much it makes, not how many it serves, so it's left
  * for the person to decide.
  */
-function parseServings(text: string): ServingsRead {
+export function parseServings(text: string): ServingsRead {
   const t = normalize(text);
   if (/\b(makes?|yields?|yielding)\b/.test(t) && !/\b(serv|portion|people|person|persons)/.test(t)) {
     return { value: null, range: false, yieldText: text.trim().slice(0, 80) };
@@ -192,19 +196,15 @@ export function missingFrom(d: DraftFields, extra: { servingsRange?: boolean; yi
   return { incomplete: parts.length > 0, missingNote: note };
 }
 
-/** Check one recipe Gemini returned against the source text it came from. */
-export function checkRecipe(raw: RawRecipe, sourceText: string): CheckedRecipe {
-  const normSource = normalize(sourceText);
-  const sourceWords = new Set(words(sourceText));
-
-  // Title: most of its words must be in the source. Otherwise Gemini named it, so leave it empty.
-  const titleWords = words(raw.title ?? "");
-  const titleFound = titleWords.filter((w) => hasWord(sourceWords, w)).length;
-  const title = titleWords.length && titleFound / titleWords.length >= 0.75 ? raw.title.trim().slice(0, 140) : null;
-
-  // Ingredients: the name must be in the source, and the amount must be copied exactly.
+/**
+ * Ingredients: the name must be in the source, and the amount must be copied exactly, on the same
+ * line as the name. `alsoNamedIn` is more text where a name (never an amount) may appear: a Muse
+ * import's steps mention "water" that its ingredient list leaves out.
+ */
+export function checkIngredients(list: RawRecipe["ingredients"], sourceText: string, alsoNamedIn = ""): DraftIngredient[] {
+  const sourceWords = new Set(words(sourceText + "\n" + alsoNamedIn));
   const ingredients: DraftIngredient[] = [];
-  for (const ing of raw.ingredients ?? []) {
+  for (const ing of list) {
     const name = (ing.name ?? "").trim();
     const nameWords = words(name);
     if (!nameWords.length || !nameWords.some((w) => hasWord(sourceWords, w))) continue; // not in the source: dropped
@@ -218,6 +218,20 @@ export function checkRecipe(raw: RawRecipe, sourceText: string): CheckedRecipe {
     }
     if (ingredients.length >= 100) break;
   }
+  return ingredients;
+}
+
+/** Check one recipe Gemini returned against the source text it came from. */
+export function checkRecipe(raw: RawRecipe, sourceText: string): CheckedRecipe {
+  const normSource = normalize(sourceText);
+  const sourceWords = new Set(words(sourceText));
+
+  // Title: most of its words must be in the source. Otherwise Gemini named it, so leave it empty.
+  const titleWords = words(raw.title ?? "");
+  const titleFound = titleWords.filter((w) => hasWord(sourceWords, w)).length;
+  const title = titleWords.length && titleFound / titleWords.length >= 0.75 ? raw.title.trim().slice(0, 140) : null;
+
+  const ingredients = checkIngredients(raw.ingredients ?? [], sourceText);
 
   // Steps: most of each step's words must be in the source, so a step Gemini wrote itself is dropped.
   const steps: string[] = [];

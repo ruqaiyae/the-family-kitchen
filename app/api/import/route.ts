@@ -1,5 +1,5 @@
 // Turns pasted text, a photo, a screenshot, a PDF or a website link into recipe drafts. Signed-in
-// people only (guests included). Gemini copies the recipes out (or, for most recipe websites, the
+// people only (guests included). A reply from Meta's Muse (Instagram) is read without AI too. Gemini copies the recipes out (or, for most recipe websites, the
 // recipe is read from the data the site publishes, with no AI), our own check clears anything that
 // isn't in the source, and the results are saved as drafts the person reviews before they become
 // recipes. The text, file or page itself is never stored; for links, the address is.
@@ -7,11 +7,13 @@ import { extractRecipes, GeminiError, type Source } from "@/lib/gemini";
 import { checkRecipe, type RawRecipe } from "@/lib/importCheck";
 import { checkUrl, fetchPage, PageError } from "@/lib/fetchPage";
 import { readableText, recipesFromStructuredData } from "@/lib/recipePage";
+import { MuseError, readMuseReply } from "@/lib/museImport";
 import { createClient } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
 
 const MAX_TEXT = 20_000;
+const MAX_MUSE = 200_000;
 // Vercel refuses request bodies over 4.5 MB, so files stay under 4 MB. Photos are made smaller in
 // the browser before they're sent, so this only limits PDFs and photos that can't be shrunk.
 const MAX_FILE = 4 * 1024 * 1024;
@@ -42,6 +44,7 @@ function pdfPages(b: Uint8Array): number {
 type Input =
   | { source: Source; kind: "text" | "photo" | "pdf" }
   | { url: URL; kind: "link" }
+  | { muse: string; kind: "muse" }
   | { error: string; status: number };
 
 const PAGE_ERRORS: Record<PageError["reason"], string> = {
@@ -84,12 +87,18 @@ async function readInput(request: Request): Promise<Input> {
   if (type.startsWith("application/json")) {
     let text = "";
     let link = "";
+    let muse = "";
     try {
-      const body = (await request.json()) as { text?: unknown; url?: unknown };
+      const body = (await request.json()) as { text?: unknown; url?: unknown; muse?: unknown };
       text = typeof body.text === "string" ? body.text.trim() : "";
       link = typeof body.url === "string" ? body.url.trim() : "";
+      muse = typeof body.muse === "string" ? body.muse.trim() : "";
     } catch {
       return { error: "That didn't come through. Try again.", status: 400 };
+    }
+    if (muse) {
+      if (muse.length > MAX_MUSE) return { error: "That's too long. Ask Muse for fewer posts at a time.", status: 400 };
+      return { muse, kind: "muse" };
     }
     if (link) {
       let url: URL;
@@ -147,6 +156,7 @@ export async function POST(request: Request) {
 
   const input = await readInput(request);
   if ("error" in input) return reply(input.status, { error: input.error });
+  if (input.kind === "muse") return importMuse(supabase, input.muse);
 
   let source: Source | null = "source" in input ? input.source : null;
   let fromPage: { recipes: RawRecipe[]; sourceText: string } | null = null;
@@ -244,4 +254,58 @@ export async function POST(request: Request) {
     return reply(500, { error: "We read the recipe but couldn't save the draft. You may have too many drafts waiting.", left });
   }
   return reply(200, { added: checked.length, left, noAi: !!fromPage });
+}
+
+/**
+ * Saves the recipes in a Muse reply as drafts. No AI of ours runs, so it doesn't use up an import.
+ * Posts already added (or already waiting in To review) are skipped, so a collection can be
+ * imported again as it grows.
+ */
+async function importMuse(supabase: Awaited<ReturnType<typeof createClient>>, text: string) {
+  let read: ReturnType<typeof readMuseReply>;
+  try {
+    read = readMuseReply(text);
+  } catch (e) {
+    return reply(422, { error: e instanceof MuseError ? e.message : "We couldn't read that reply. Paste it again." });
+  }
+  if (!read.drafts.length) return reply(422, { error: "There was no recipe in what Muse sent back." });
+
+  const urls = [...new Set(read.drafts.map((d) => d.sourceUrl).filter((u): u is string => !!u))];
+  const [had, waiting] = urls.length
+    ? await Promise.all([
+        supabase.from("imported_sources").select("source_url").in("source_url", urls),
+        supabase.from("recipe_drafts").select("source_url").in("source_url", urls),
+      ])
+    : [{ data: [], error: null }, { data: [], error: null }];
+  if (had.error || waiting.error) return reply(500, { error: "Something went wrong on our side. Try again in a moment." });
+  const seen = new Set([...(had.data ?? []), ...(waiting.data ?? [])].map((r) => r.source_url as string));
+  const fresh = read.drafts.filter((d) => {
+    if (!d.sourceUrl) return true;
+    if (seen.has(d.sourceUrl)) return false;
+    seen.add(d.sourceUrl); // the same post twice in one reply counts once
+    return true;
+  });
+  const skipped = read.drafts.length - fresh.length;
+  if (!fresh.length) {
+    return reply(409, { error: skipped === 1 ? "You've already added that recipe." : "You've already added all of these recipes." });
+  }
+
+  const { error } = await supabase.from("recipe_drafts").insert(
+    fresh.map((r) => ({
+      source_kind: "muse",
+      source_url: r.sourceUrl,
+      source_label: r.label,
+      title: r.title,
+      description: r.description,
+      servings: r.servings,
+      minutes: r.minutes,
+      cuisine: r.cuisine,
+      ingredients: r.ingredients,
+      steps: r.steps,
+      incomplete: r.incomplete,
+      missing_note: r.missingNote,
+    })),
+  );
+  if (error) return reply(500, { error: "We read the recipes but couldn't save them. You may have too many drafts waiting." });
+  return reply(200, { added: fresh.length, skipped, empty: read.empty, noAi: true, muse: true });
 }

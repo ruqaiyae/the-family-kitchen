@@ -1,6 +1,7 @@
 "use client";
 
-// Add a recipe: paste text, and the recipe reader turns it into drafts. Each draft is checked
+// Add a recipe: paste text, a link, a photo or PDF, or Muse's reply for Instagram posts, and it's
+// turned into drafts. Each draft is checked
 // and edited here, then saved into one of the person's families. Anything the source didn't say
 // stays empty and is listed in the draft's "Incomplete" note.
 import Link from "next/link";
@@ -18,6 +19,8 @@ const AISLES: Category[] = ["Produce", "Protein", "Dairy", "Bakery", "Pantry"];
 type DraftRow = {
   id: string;
   source_label: string | null;
+  source_url: string | null;
+  description: string;
   title: string | null;
   servings: number | null;
   minutes: number | null;
@@ -44,7 +47,7 @@ async function fetchDrafts(): Promise<{ drafts: DraftRow[] | null; left: number 
   const [d, l] = await Promise.all([
     supabase
       .from("recipe_drafts")
-      .select("id, source_label, title, servings, minutes, cuisine, collection, meal_type, ingredients, steps, incomplete, missing_note")
+      .select("id, source_label, source_url, description, title, servings, minutes, cuisine, collection, meal_type, ingredients, steps, incomplete, missing_note")
       .order("created_at"),
     supabase.rpc("ai_imports_left"),
   ]);
@@ -153,9 +156,36 @@ function fmtSize(bytes: number): string {
   return bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + " KB" : (bytes / 1024 / 1024).toFixed(1) + " MB";
 }
 
+/** What to give Muse, Meta's AI, to get recipes out of saved Instagram posts. */
+function musePrompt(collection: string): string {
+  const name = collection.trim() || "COLLECTION NAME";
+  return `Go through the 10 most recent posts in my Instagram saved collection called "${name}". For each post that has a recipe (in the caption, on screen, or spoken in the video), give me the recipe exactly as the creator gave it. Don't add, guess, convert, round or fix anything. If an amount, step, time or serving size isn't given, leave it as "".
+
+Reply with only this JSON and nothing else:
+{
+  "format": "family-kitchen-import-v1",
+  "recipes": [
+    {
+      "post_url": "the post's link",
+      "creator": "the account's @handle",
+      "source_text": "every word of the recipe, word for word, as the creator wrote or said it",
+      "title": "",
+      "servings": "",
+      "total_time": "",
+      "cuisine": "",
+      "ingredients": [{ "amount": "", "name": "" }],
+      "steps": [""]
+    }
+  ]
+}`;
+}
+
 function AddForms({ left, daily, onDone }: { left: number | null; daily: number; onDone: (left: number | null) => void }) {
   const { toast } = useApp();
-  const [mode, setMode] = useState<"text" | "link" | "file">("text");
+  const [mode, setMode] = useState<"text" | "link" | "file" | "muse">("text");
+  const [collection, setCollection] = useState("");
+  const [museReply, setMuseReply] = useState("");
+  const [copied, setCopied] = useState(false);
   const [text, setText] = useState("");
   const [link, setLink] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -166,11 +196,22 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
 
   async function send(body: BodyInit, headers?: HeadersInit): Promise<boolean> {
     const res = await fetch("/api/import", { method: "POST", headers, body });
-    const out = (await res.json().catch(() => ({}))) as { error?: string; added?: number; left?: number; noAi?: boolean };
+    const out = (await res.json().catch(() => ({}))) as {
+      error?: string; added?: number; left?: number; noAi?: boolean; muse?: boolean; skipped?: number; empty?: number;
+    };
     if (!res.ok) {
       setError(out.error ?? "That didn't work. Try again in a moment.");
       if (typeof out.left === "number") onDone(out.left);
       return false;
+    }
+    if (out.muse) {
+      const extra = [
+        out.skipped ? (out.skipped === 1 ? "Skipped 1 you'd already added." : `Skipped ${out.skipped} you'd already added.`) : "",
+        out.empty ? (out.empty === 1 ? "1 post had no recipe." : `${out.empty} posts had no recipe.`) : "",
+      ].filter(Boolean);
+      toast([out.added === 1 ? "Added 1 recipe from Muse. Check it below." : `Added ${out.added} recipes from Muse. Check them below.`, ...extra].join(" "));
+      onDone(null);
+      return true;
     }
     toast(
       (out.added === 1 ? "Found a recipe. Check it below." : `Found ${out.added} recipes. Check them below.`) +
@@ -187,6 +228,8 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
     try {
       if (mode === "text") {
         if (await send(JSON.stringify({ text }), { "Content-Type": "application/json" })) setText("");
+      } else if (mode === "muse") {
+        if (await send(JSON.stringify({ muse: museReply }), { "Content-Type": "application/json" })) setMuseReply("");
       } else if (mode === "link") {
         if (await send(JSON.stringify({ url: link }), { "Content-Type": "application/json" })) setLink("");
       } else if (file) {
@@ -210,9 +253,24 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
   }
 
   const out = left === 0;
-  const ready = mode === "text" ? text.trim().length >= 20 : mode === "link" ? /\S+\.\S+/.test(link.trim()) : !!file;
-  // A link may not need an import (most recipe sites publish the recipe as data), so it's never blocked here.
-  const blocked = out && mode !== "link";
+  const ready =
+    mode === "text" ? text.trim().length >= 20
+    : mode === "link" ? /\S+\.\S+/.test(link.trim())
+    : mode === "muse" ? museReply.includes("{")
+    : !!file;
+  // A link may not need an import (most recipe sites publish the recipe as data), and Muse replies
+  // never do, so those are never blocked here.
+  const blocked = out && mode !== "link" && mode !== "muse";
+
+  async function copyPrompt() {
+    try {
+      await navigator.clipboard.writeText(musePrompt(collection));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setError("Your browser didn't let us copy. Select the prompt and copy it yourself.");
+    }
+  }
   const pick = (m: typeof mode) => () => {
     setMode(m);
     setError(null);
@@ -228,6 +286,9 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
         </button>
         <button type="button" className="chip" aria-pressed={mode === "file"} onClick={pick("file")}>
           Photo or PDF
+        </button>
+        <button type="button" className="chip" aria-pressed={mode === "muse"} onClick={pick("muse")}>
+          Instagram, with Muse
         </button>
       </div>
 
@@ -246,6 +307,45 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
             placeholder={"For example:\n\nLemon rice\nServes 2\n1 cup rice\nJuice of 1 lemon\n…"}
             aria-describedby={id + "-left"}
           />
+        </>
+      ) : mode === "muse" ? (
+        <>
+          <p className="muse-intro">
+            Instagram posts can&apos;t be read from a link, but Muse, Meta&apos;s AI, can read your saved posts for you.
+          </p>
+          <ol className="muse-steps">
+            <li>
+              <label className="field" htmlFor={id + "-c"}>
+                The name of your saved collection
+                <span className="hint">As it appears under Saved on Instagram. Muse reads its 10 most recent posts.</span>
+              </label>
+              <input id={id + "-c"} className="link-input" value={collection} onChange={(e) => setCollection(e.target.value)} maxLength={80} placeholder="For example: Dinner ideas" />
+            </li>
+            <li>
+              <span className="field">Copy this prompt and send it to Muse</span>
+              <textarea className="muse-prompt" readOnly rows={5} value={musePrompt(collection)} aria-label="Prompt for Muse" onFocus={(e) => e.currentTarget.select()} />
+              <button type="button" className="btn" onClick={copyPrompt}>{copied ? "Copied" : "Copy prompt"}</button>
+            </li>
+            <li>
+              <label className="field" htmlFor={id + "-m"}>
+                Paste Muse&apos;s whole reply here
+                <span className="hint">
+                  We check the ingredients against the creator&apos;s words. Muse writes the steps in its own words, so each
+                  recipe says so. Posts you&apos;ve already added are skipped, and none of this uses up an import.
+                </span>
+              </label>
+              <textarea
+                id={id + "-m"}
+                value={museReply}
+                onChange={(e) => setMuseReply(e.target.value)}
+                rows={7}
+                maxLength={200000}
+                spellCheck={false}
+                placeholder={'{ "format": "family-kitchen-import-v1", … }'}
+                aria-describedby={id + "-left"}
+              />
+            </li>
+          </ol>
         </>
       ) : mode === "link" ? (
         <>
@@ -292,17 +392,19 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
       <div className="paste-actions">
         <button className="btn primary" disabled={busy || blocked || !ready}>
           {busy
-            ? mode === "file" ? "Reading the file…" : mode === "link" ? "Reading the page…" : "Reading the recipe…"
-            : mode === "file" ? "Read file" : mode === "link" ? "Read page" : "Read recipe"}
+            ? mode === "file" ? "Reading the file…" : mode === "link" ? "Reading the page…" : mode === "muse" ? "Adding the recipes…" : "Reading the recipe…"
+            : mode === "file" ? "Read file" : mode === "link" ? "Read page" : mode === "muse" ? "Add recipes" : "Read recipe"}
         </button>
         <p className="muted-note" id={id + "-left"}>
           {left === null ? `${daily} a day` : out ? "No imports left today. They reset at midnight Pacific time." : `${left} of ${daily} left today`}
         </p>
       </div>
-      <p className="muted-note reader-note">
-        Google&apos;s Gemini reads what you add, so add recipes only, nothing private.{" "}
-        <Link href="/privacy">How it&apos;s handled</Link>
-      </p>
+      {mode !== "muse" && (
+        <p className="muted-note reader-note">
+          Google&apos;s Gemini reads what you add, so add recipes only, nothing private.{" "}
+          <Link href="/privacy">How it&apos;s handled</Link>
+        </p>
+      )}
       {busy && mode === "file" && <p className="muted-note" role="status">Photos and PDFs can take up to half a minute.</p>}
       <p className="form-error" role="alert">{error ?? ""}</p>
     </form>
@@ -449,10 +551,18 @@ function DraftEditor({ draft, onGone }: { draft: DraftRow; onGone: () => void })
       <header className="draft-head">
         <div>
           <h3 id={uid + "-t"}>{title.trim() || "Untitled recipe"}</h3>
-          <p className="muted-note">From {SOURCE_WORDS[draft.source_label ?? ""] ?? draft.source_label ?? "an import"}</p>
+          <p className="muted-note">
+            From{" "}
+            {draft.source_url ? (
+              <a href={draft.source_url} target="_blank" rel="noopener noreferrer">{draft.source_label ?? "the original"}</a>
+            ) : (
+              SOURCE_WORDS[draft.source_label ?? ""] ?? draft.source_label ?? "an import"
+            )}
+          </p>
         </div>
         {status.incomplete && <span className="badge incomplete">Incomplete</span>}
       </header>
+      {draft.description && <p className="draft-source-note">{draft.description}</p>}
       {status.missingNote && <p className="draft-note">{status.missingNote} Fill in what you know, or save it as it is.</p>}
 
       <div className="draft-grid">

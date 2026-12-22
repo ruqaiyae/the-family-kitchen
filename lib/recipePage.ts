@@ -87,7 +87,7 @@ const AISLE_WORDS: [string, RegExp][] = [
   ["Produce", /\b(onion|onions|garlic|ginger|tomato|tomatoes|potato|potatoes|carrot|carrots|lemon|lemons|lime|limes|chilli|chillies|chili|chilies|pepper|peppers|coriander|cilantro|parsley|mint|basil|spinach|lettuce|cucumber|apple|apples|banana|bananas|avocado|mushroom|mushrooms|celery|zucchini|courgette|aubergine|eggplant|cabbage|cauliflower|broccoli|peas|scallion|scallions|spring onion|shallot|shallots|herbs|berries|orange|oranges)\b/i],
 ];
 
-function aisleFor(name: string): string {
+export function aisleFor(name: string): string {
   // "black pepper", "chilli powder", "garlic powder" are pantry spices, not produce.
   if (/\b(powder|ground|dried|flakes|seeds|paste|sauce|stock|broth|oil|vinegar|black pepper|white pepper|peppercorns)\b/i.test(name)) return "Pantry";
   for (const [aisle, re] of AISLE_WORDS) if (re.test(name)) return aisle;

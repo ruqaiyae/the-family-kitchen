@@ -484,3 +484,13 @@ footer a{color:var(--green);font-weight:600}
 .reader-note a{color:var(--green);font-weight:600}
 .link-input{min-height:2.75rem;padding:0 12px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-weight:500;font-size:1rem;width:100%}
 .link-input:focus-visible{outline:2px solid var(--green);outline-offset:1px;border-color:var(--green)}
+
+/* Instagram, with Muse */
+.muse-intro{margin:0 0 8px}
+.muse-steps{list-style:decimal;margin:0;padding-left:1.4em;display:grid;gap:16px}
+.muse-steps li>*+*{margin-top:8px}
+.muse-steps li::marker{font-weight:700;color:var(--green)}
+.paste-form textarea.muse-prompt{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.8rem;font-weight:400;line-height:1.45;background:var(--surface2);color:var(--muted)}
+.muse-steps .btn{display:inline-flex}
+.draft-source-note{margin:0;border-left:3px solid var(--green);padding:6px 12px;font-size:.95rem}
+.draft-head a{color:var(--green);font-weight:600}

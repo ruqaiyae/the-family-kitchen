@@ -78,6 +78,11 @@ export default function Page() {
         The app uses Gemini&apos;s free service. Under Google&apos;s terms for it, Google may use what&apos;s sent to improve
         its products, and people at Google may read it. So add recipes only, and nothing private.
       </p>
+      <p>
+        To add recipes from Instagram, you give Muse, Meta&apos;s AI, a prompt and paste its reply here.
+        That happens in your own Meta account, under Meta&apos;s terms. The app reads the reply without any AI and keeps
+        the recipes and each post&apos;s address, so the same post isn&apos;t added twice.
+      </p>
 
       <h2>Guest visits</h2>
       <p>
