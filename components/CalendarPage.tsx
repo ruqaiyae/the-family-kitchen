@@ -1,7 +1,6 @@
 "use client";
 
 // Meal planner: a week (or a month) of three slots a day: breakfast, main and salad.
-import Image from "next/image";
 import { useState } from "react";
 import Link from "next/link";
 import { SLOTS } from "@/lib/data";
@@ -9,6 +8,7 @@ import { addDays, DOW_NAMES, fmtDayLabel, fmtShort, isoOf, mondayOf, MONTH_NAMES
 import type { SlotKey } from "@/lib/types";
 import { useApp } from "./AppState";
 import { Gate } from "./Gate";
+import { Photo } from "./Photo";
 
 function weekRange(start: Date): string {
   const end = addDays(start, 6);
@@ -74,7 +74,7 @@ function Planner() {
     return (
       <div className="meal">
         <div className="m-img">
-          {r.img ? <Image src={r.img} alt="" fill sizes="200px" /> : <div className="noimg">No photo yet</div>}
+          {r.img ? <Photo src={r.img} alt="" fill sizes="200px" /> : <div className="noimg">No photo yet</div>}
         </div>
         <div className="m-body">
           <div className="m-title">{r.title}</div>

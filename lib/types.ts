@@ -29,8 +29,15 @@ export type Recipe = {
   servings: number | null;
   mealType: SlotKey | null;
   healthy: boolean;
-  img: StaticImageData | null;
+  /** A sample picture that ships with the site, or a temporary link to a family member's photo. */
+  img: StaticImageData | string | null;
   alt: string;
+  /** The logged dish whose photo is the cover, if it isn't the recipe's own picture. */
+  coverDish: string | null;
+  /** Who took the cover photo; null when it's the recipe's own picture. */
+  coverBy: { id: string | null; name: string } | null;
+  /** The recipe came with its own picture (sample recipes only). */
+  hasOwnPicture: boolean;
   description: string;
   source: string;
   sourceUrl: string | null;
@@ -66,4 +73,20 @@ export type RecipeComment = {
   /** When it was posted, as an ISO time. */
   at: string;
   edited: boolean;
+};
+
+/** One "I made this": someone cooked a recipe on a day, with or without a photo. */
+export type Dish = {
+  id: string;
+  recipeId: string | null;
+  /** null for the sample family's Emily and Grandma Ruth. */
+  cookId: string | null;
+  cook: string;
+  title: string;
+  /** The day it was cooked, as an ISO date. */
+  on: string;
+  photo: StaticImageData | string | null;
+  /** The photo is the recipe's own sample picture, so it can't be chosen as a different cover. */
+  samplePhoto: boolean;
+  photoPath: string | null;
 };

@@ -548,3 +548,20 @@ div.comments-state{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .connected li>span:first-child{display:grid;overflow-wrap:anywhere;min-width:0}
 .approve-list{margin:0 0 18px;padding-left:1.2em;display:grid;gap:6px}
 .approve-who{overflow-wrap:anywhere}
+
+/* "I made this": the form, everyone's versions, and the credit on a cover photo */
+.cooked-form{max-width:480px;display:flex;flex-direction:column;gap:14px}
+.cooked-form h2,.cooked-form .muted-note{margin:0}
+.cooked-form .muted-note:empty{display:none}
+.cooked-preview{position:relative;aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:var(--surface2)}
+.cooked-preview img{object-fit:contain}
+.cooked-form .confirm-actions{flex-wrap:wrap;margin-top:0}
+.photo-by{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);padding:5px 11px;border-radius:999px;background:rgba(10,18,15,.72);color:#fff;font-size:.82rem;font-weight:600;overflow-wrap:anywhere}
+.comments .dish-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,45%),1fr));gap:18px 14px}
+.comments .dish-grid li{padding:0;border:none;min-width:0}
+.dish-photo{position:relative;aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:var(--green-bg)}
+.dish-photo img{object-fit:cover}
+.dish-photo .badge{position:absolute;left:8px;top:8px}
+.dish-ask{display:flex;flex-direction:column;gap:8px}
+.dish-grid .comment-tools{flex-wrap:wrap}
+.comment-tools button:disabled{opacity:.6;cursor:progress}

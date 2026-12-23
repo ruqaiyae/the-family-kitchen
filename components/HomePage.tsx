@@ -9,6 +9,7 @@ import { isoOf, MONTH_NAMES, DOW_NAMES } from "@/lib/dates";
 import type { Recipe } from "@/lib/types";
 import { useApp } from "./AppState";
 import { Gate } from "./Gate";
+import { Photo } from "./Photo";
 
 export function HomePage() {
   return (
@@ -78,7 +79,7 @@ function Recipes() {
         {tonight && todayPlan?.main ? (
           <button className="tonight" onClick={() => setOverlay({ kind: "recipe", recipeId: tonight.id })}>
             {tonight.img && (
-              <Image src={tonight.img} alt={tonight.alt || tonight.title} fill priority sizes="(max-width: 900px) 100vw, 480px" />
+              <Photo src={tonight.img} alt={tonight.alt || tonight.title} fill priority sizes="(max-width: 900px) 100vw, 480px" />
             )}
             <span className="shade">
               <span className="pill">{"Tonight · " + todayLabel}</span>
@@ -170,7 +171,7 @@ function RecipeCard({ r, onView, onAdd }: { r: Recipe; onView: () => void; onAdd
     <article className="card">
       <button className={"open" + (r.img ? "" : " noimg")} onClick={onView}>
         {r.img ? (
-          <Image src={r.img} alt="" fill sizes="(max-width: 640px) 50vw, 300px" />
+          <Photo src={r.img} alt="" fill sizes="(max-width: 640px) 50vw, 300px" />
         ) : (
           <span className="initial" aria-hidden="true">{r.title.charAt(0)}</span>
         )}

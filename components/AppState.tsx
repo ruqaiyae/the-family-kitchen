@@ -19,6 +19,8 @@ export type Overlay =
   | { kind: "dayPicker"; recipeId: string; servings?: number }
   | { kind: "edit"; recipeId: string }
   | { kind: "delete"; recipeId: string }
+  /** "I made this", or adding a photo to a dish that was logged without one. */
+  | { kind: "cooked"; recipeId: string; dishId?: string }
   | { kind: "confirm"; iso: string; slot: SlotKey; recipe: string; servings: number }
   | null;
 
