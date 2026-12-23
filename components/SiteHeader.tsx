@@ -25,6 +25,11 @@ const PAGES = [
     label: "Groceries",
     icon: <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" {...ICON}><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg>,
   },
+  {
+    href: "/cooking",
+    label: "Cooking",
+    icon: <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" {...ICON}><circle cx="12" cy="9" r="6" /><path d="m8.5 14-1.5 7 5-3 5 3-1.5-7" /></svg>,
+  },
 ];
 
 // The page address is only known in the browser, so the links that mark the current page,

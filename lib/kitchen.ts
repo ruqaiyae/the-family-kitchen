@@ -80,7 +80,7 @@ function toRecipe(r: RecipeRow, links: Map<string, string>): Recipe {
 // Recipes and dishes are linked both ways, so the cover link has to be named.
 const RECIPE = "*, cover:cooked_dishes!recipes_cover_dish_fkey(photo_path, cook_id, placeholder_name, profiles(display_name))";
 
-/** Everything the three pages need, in one go. Returns null when nobody is signed in. */
+/** Everything the pages need, in one go. Returns null when nobody is signed in. */
 export async function loadKitchen(): Promise<Kitchen | null> {
   const supabase = createClient();
   const { data: auth } = await supabase.auth.getSession();

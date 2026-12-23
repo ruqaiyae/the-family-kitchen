@@ -1,6 +1,6 @@
 "use client";
 
-// Everything the three pages share: the signed-in person's kitchen (families, recipes, planner and
+// Everything the pages share: the signed-in person's kitchen (families, recipes, planner and
 // grocery ticks, loaded from the database), the open pop-ups and the toast. Changes show at once
 // and are saved in the background; if a save fails, the page says so and reloads what's saved.
 

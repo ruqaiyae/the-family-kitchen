@@ -384,7 +384,7 @@ function ConfirmDelete({ recipe: r }: { recipe: Recipe }) {
             (planned
               ? `It's on your meal planner ${planned === 1 ? "once" : planned + " times"}, and will come off that and anyone else's. `
               : "It will also come off any family member's meal planner. ") +
-            "This can't be undone."}
+            "Dishes people logged from it stay in their cooking logs. This can't be undone."}
         </p>
         <p className="form-error" role="alert">{error ?? ""}</p>
         <div className="confirm-actions">

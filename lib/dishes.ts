@@ -5,14 +5,14 @@ import { KitchenError, mustChange } from "./kitchen";
 import { imageFor } from "./sampleImages";
 import type { Dish } from "./types";
 
-const DISH = "id, recipe_id, cook_id, placeholder_name, title, cooked_on, photo_path, profiles(display_name)";
+export const DISH = "id, recipe_id, cook_id, placeholder_name, title, cooked_on, photo_path, profiles(display_name)";
 
-type DishRow = {
+export type DishRow = {
   id: string; recipe_id: string | null; cook_id: string | null; placeholder_name: string | null; title: string;
   cooked_on: string; photo_path: string | null; profiles: { display_name: string } | null;
 };
 
-async function toDishes(rows: DishRow[]): Promise<Dish[]> {
+export async function toDishes(rows: DishRow[]): Promise<Dish[]> {
   const uploaded = rows.flatMap((d) => (d.photo_path && !d.photo_path.startsWith("sample/") ? d.photo_path : []));
   const links = await photoLinks(uploaded);
   return rows.map((d) => ({
