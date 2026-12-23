@@ -1,9 +1,9 @@
 "use client";
 
 // Add a recipe: paste text, a link, a photo or PDF, or Muse's reply for Instagram posts, and it's
-// turned into drafts. Each draft is checked
-// and edited here, then saved into one of the person's families. Anything the source didn't say
-// stays empty and is listed in the draft's "Incomplete" note.
+// saved straight into the person's family. Anything the source didn't say stays empty and is listed
+// in the recipe's "Incomplete" note, and the Edit button on the recipe fixes it. Only what can't be
+// saved yet, such as a recipe with no name, waits here.
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { collectionsOf } from "@/lib/data";
@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { SlotKey } from "@/lib/types";
 import { useApp } from "./AppState";
 import { Gate } from "./Gate";
+import { saveImports, type SaveResult } from "@/lib/saveImports";
 import { isYouTube, MAX_VIDEO_MINUTES } from "@/lib/youtube";
 import { NEEDS_NAME, RecipeFields, useRecipeForm } from "./RecipeFields";
 
@@ -54,7 +55,10 @@ async function fetchDrafts(): Promise<{ drafts: DraftRow[] | null; left: number 
 }
 
 function Importer() {
-  const { me, families } = useApp();
+  const { me, families, activeFamily, setActiveFamilyId, recipeById, setOverlay, reload, toast } = useApp();
+  const [added, setAdded] = useState<string[]>([]);
+  const [savingAll, setSavingAll] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<DraftRow[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [left, setLeft] = useState<number | null>(null);
@@ -84,11 +88,38 @@ function Importer() {
     heading.current?.focus();
   };
 
+  /** Shows what was just saved. One recipe opens straight away; several are listed. */
+  async function showSaved(r: SaveResult) {
+    if (r.recipes.length) {
+      await reload();
+      setAdded((cur) => [...r.recipes, ...cur]);
+      if (r.recipes.length === 1 && !r.waiting) setOverlay({ kind: "recipe", recipeId: r.recipes[0] });
+    }
+  }
+
+  async function saveAll() {
+    // Only what's on the page, and only drafts with a name: the others need one first.
+    const ids = (drafts ?? []).filter((d) => d.title?.trim()).map((d) => d.id);
+    setSavingAll(true);
+    setSaveError(null);
+    const r = await saveImports(createClient(), ids, activeFamily?.id ?? null);
+    await showSaved(r);
+    await loadDrafts();
+    setSavingAll(false);
+    if (r.saved) toast(`Saved ${r.saved} ${r.saved === 1 ? "recipe" : "recipes"} to ${activeFamily?.name ?? "your family"}.`);
+    if (r.why === "failed") setSaveError("Those didn't save. Check your connection and try again.");
+    else if (r.why === "daily_limit") setSaveError(DAILY_LIMIT);
+    heading.current?.focus();
+  }
+
+  const named = (drafts ?? []).filter((d) => d.title?.trim()).length;
+  const justAdded = added.flatMap((rid) => recipeById(rid) ?? []);
+
   return (
     <section className="page add-page">
       <h1 className="page-title">Add a recipe</h1>
       <p className="lede">
-        Paste a recipe, or add a link or a photo, and we&apos;ll lay it out for you to check. We only copy what&apos;s there: anything the recipe
+        Paste a recipe, or add a link or a photo, and it&apos;s saved to your family&apos;s recipes. We only copy what&apos;s there: anything the recipe
         doesn&apos;t say is left empty and marked, never guessed.
       </p>
 
@@ -99,9 +130,42 @@ function Importer() {
         </div>
       ) : (
         <>
-          <AddForms left={left} daily={daily} onDone={(n) => { if (n !== null) setLeft(n); void loadDrafts(); }} />
+          {families.length > 1 && (
+            <label className="field family-pick">
+              Save to
+              <select value={activeFamily?.id ?? ""} onChange={(e) => setActiveFamilyId(e.target.value)}>
+                {families.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+              </select>
+            </label>
+          )}
+          <AddForms
+            left={left}
+            daily={daily}
+            familyId={activeFamily?.id ?? null}
+            familyName={activeFamily?.name ?? "your family"}
+            onDone={async (n, saved) => {
+              if (n !== null) setLeft(n);
+              await Promise.all([loadDrafts(), saved ? showSaved(saved) : null]);
+            }}
+          />
 
-          <h2 className="add-heading" ref={heading} tabIndex={-1}>To review{drafts?.length ? ` (${drafts.length})` : ""}</h2>
+          {justAdded.length > 0 && (
+            <>
+              <h2 className="add-heading">Just added</h2>
+              <ul className="just-added">
+                {justAdded.map((r) => (
+                  <li key={r.id}>
+                    <button type="button" onClick={() => setOverlay({ kind: "recipe", recipeId: r.id })}>{r.title}</button>
+                    {r.incomplete && <span className="badge incomplete">Incomplete</span>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+
+          {(loadFailed || !!drafts?.length) && (
+            <h2 className="add-heading" ref={heading} tabIndex={-1}>Not saved yet{drafts?.length ? ` (${drafts.length})` : ""}</h2>
+          )}
           {/* Drafts already on the page stay there if a refresh fails, along with any edits. */}
           {loadFailed && (
             <div className="empty" role="alert">
@@ -109,13 +173,17 @@ function Importer() {
               <button className="btn" onClick={() => void loadDrafts()}>Try again</button>
             </div>
           )}
-          {loadFailed && !drafts?.length ? null : drafts === null ? (
-            <p className="muted-note" role="status">Loading your drafts…</p>
-          ) : !drafts.length ? (
-            <div className="empty">
-              <p>Nothing to review. Recipes you add show up here first, so you can check them before they&apos;re saved.</p>
-            </div>
-          ) : (
+          {!!drafts?.length && (
+            <>
+              <p className="muted-note">
+                {named < drafts.length ? "A recipe needs a name before it can be saved, and we never make one up." : "These are ready to save."}
+              </p>
+              {named > 1 && (
+                <button className="btn primary save-all" disabled={savingAll} onClick={() => void saveAll()}>
+                  {savingAll ? "Saving…" : `Save ${named === drafts.length ? "all " + named : named + " with a name"}`}
+                </button>
+              )}
+              <p className="form-error" role="alert">{saveError ?? ""}</p>
             <ul className="drafts">
               {drafts.map((d) => (
                 <li key={d.id}>
@@ -123,12 +191,15 @@ function Importer() {
                 </li>
               ))}
             </ul>
+            </>
           )}
         </>
       )}
     </section>
   );
 }
+
+const DAILY_LIMIT = "You've added 300 recipes in a day, which is the limit. Save the rest tomorrow.";
 
 const MAX_FILE = 4 * 1024 * 1024;
 
@@ -193,7 +264,13 @@ function isYouTubeLink(link: string): boolean {
   return URL.canParse(u) && isYouTube(new URL(u).hostname);
 }
 
-function AddForms({ left, daily, onDone }: { left: number | null; daily: number; onDone: (left: number | null) => void }) {
+function AddForms({ left, daily, familyId, familyName, onDone }: {
+  left: number | null;
+  daily: number;
+  familyId: string | null;
+  familyName: string;
+  onDone: (left: number | null, saved?: SaveResult) => Promise<void>;
+}) {
   const { toast } = useApp();
   const [mode, setMode] = useState<"text" | "link" | "file" | "muse">("text");
   const [collection, setCollection] = useState("");
@@ -207,30 +284,31 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
   const fileInput = useRef<HTMLInputElement | null>(null);
   const id = useId();
 
-  async function send(body: BodyInit, headers?: HeadersInit): Promise<boolean> {
-    const res = await fetch("/api/import", { method: "POST", headers, body });
-    const out = (await res.json().catch(() => ({}))) as {
-      error?: string; added?: number; left?: number; noAi?: boolean; muse?: boolean; skipped?: number; empty?: number;
+  async function send(body: BodyInit, headers?: Record<string, string>): Promise<boolean> {
+    const res = await fetch("/api/import", { method: "POST", headers: { ...headers, ...(familyId ? { "x-family": familyId } : {}) }, body });
+    const out = (await res.json().catch(() => ({}))) as Partial<SaveResult> & {
+      error?: string; left?: number; noAi?: boolean; muse?: boolean; skipped?: number; empty?: number;
     };
     if (!res.ok) {
       setError(out.error ?? "That didn't work. Try again in a moment.");
-      if (typeof out.left === "number") onDone(out.left);
+      if (typeof out.left === "number") void onDone(out.left);
       return false;
     }
-    if (out.muse) {
-      const extra = [
+    const result: SaveResult = { recipes: out.recipes ?? [], saved: out.saved ?? 0, waiting: out.waiting ?? 0, why: out.why ?? null };
+    await onDone(typeof out.left === "number" ? out.left : null, result);
+    toast(
+      [
+        result.saved ? `Saved ${result.saved === 1 ? "a recipe" : result.saved + " recipes"} to ${familyName}.` : "",
+        result.waiting
+          ? result.why === "daily_limit" ? DAILY_LIMIT
+            : result.why === "failed" ? "Saving didn't work just now, so it's waiting below."
+            : result.waiting === 1 ? "1 needs a name. It's waiting below." : `${result.waiting} need a name. They're waiting below.`
+          : "",
         out.skipped ? (out.skipped === 1 ? "Skipped 1 you'd already added." : `Skipped ${out.skipped} you'd already added.`) : "",
         out.empty ? (out.empty === 1 ? "1 post had no recipe." : `${out.empty} posts had no recipe.`) : "",
-      ].filter(Boolean);
-      toast([out.added === 1 ? "Added 1 recipe from Muse. Check it below." : `Added ${out.added} recipes from Muse. Check them below.`, ...extra].join(" "));
-      onDone(null);
-      return true;
-    }
-    toast(
-      (out.added === 1 ? "Found a recipe. Check it below." : `Found ${out.added} recipes. Check them below.`) +
-        (out.noAi ? " That one didn't use an import." : ""),
+        out.noAi && !out.muse ? "That one didn't use an import." : "",
+      ].filter(Boolean).join(" "),
     );
-    onDone(typeof out.left === "number" ? out.left : null);
     return true;
   }
 

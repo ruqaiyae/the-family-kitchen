@@ -62,10 +62,11 @@ create or replace function pg_temp.ask(m text, p text) returns text language sql
 select pg_temp.ask('POST','/recipe_drafts'); select check_connected_app();
 select pg_temp.ask('POST','/rpc/known_posts'); select check_connected_app();
 select pg_temp.ask('POST','/rest/v1/rpc/my_draft_count'); select check_connected_app();
-select expect(true, 'the three allowed requests go through');
+select pg_temp.ask('POST','/rpc/save_imports'); select check_connected_app();
+select expect(true, 'the four allowed requests go through');
 do $$ declare r text[]; begin
   foreach r slice 1 in array array[['GET','/recipe_drafts'],['DELETE','/recipe_drafts'],['PATCH','/recipe_drafts'],['GET','/recipes'],['POST','/recipes'],
-    ['POST','/rpc/leave_family'],['POST','/rpc/save_draft'],['POST','/rpc/create_invite'],['POST','/rpc/join_family'],['POST','/rpc/claim_ai_import'],
+    ['POST','/rpc/leave_family'],['POST','/rpc/save_draft'],['GET','/rpc/save_imports'],['POST','/muse_family'],['POST','/rpc/create_invite'],['POST','/rpc/join_family'],['POST','/rpc/claim_ai_import'],
     ['POST','/rpc/accept_sync'],['POST','/rpc/graphql'],['GET','/rpc/known_posts'],['GET','/'],['','']] loop
     perform pg_temp.ask(r[1], r[2]);
     perform expect_error('select public.check_connected_app()', 'refused: ' || r[1] || ' ' || r[2]);

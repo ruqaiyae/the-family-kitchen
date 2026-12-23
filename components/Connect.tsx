@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useApp } from "./AppState";
 
 function CopyBox({ value, label }: { value: string; label: string }) {
   const [note, setNote] = useState("");
@@ -44,15 +45,66 @@ export function ConnectSteps({ address }: { address: string }) {
         <p>In a new chat, send this, with your own collection&apos;s name:</p>
         <CopyBox
           label="the message that saves recipes"
-          value={'Save the recipes from my Instagram saved collection "Dinner ideas" to The Family Kitchen. Skip posts I\'ve already added.'}
+          value={'Save all the recipes from my Instagram saved collection "Dinner ideas" to The Family Kitchen. Skip posts I\'ve already added. Send them in batches of up to 20, and keep going until you\'ve covered the whole collection.'}
         />
       </li>
       <li>
         <p>
-          The recipes arrive in <Link href="/add">To review</Link>. Check each one, then save it.
+          They&apos;re saved straight to your <Link href="/">recipes</Link>. Any with something missing are marked
+          Incomplete. Open one and choose Edit to fill it in.
         </p>
       </li>
     </ol>
+  );
+}
+
+/** For people in several families: which one gets the recipes Muse sends. */
+export function MuseFamily() {
+  const { families } = useApp();
+  const [choice, setChoice] = useState<string | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "saving" | "saved" | "failed">("loading");
+  const several = families.length > 1;
+
+  useEffect(() => {
+    if (!several) return;
+    let live = true;
+    createClient().from("muse_family").select("family_id").maybeSingle().then(({ data, error }) => {
+      if (!live) return;
+      setChoice(data?.family_id ?? "");
+      setState(error ? "failed" : "ready");
+    });
+    return () => {
+      live = false;
+    };
+  }, [several]);
+
+  async function choose(id: string) {
+    const before = choice;
+    setChoice(id);
+    setState("saving");
+    const { error } = await createClient().from("muse_family").upsert({ family_id: id });
+    if (error) setChoice(before);
+    setState(error ? "failed" : "saved");
+  }
+
+  if (!several) return null;
+  const known = families.some((f) => f.id === choice);
+  return (
+    <div className="muse-family">
+      <label className="field">
+        Save Muse&apos;s recipes to
+        <select value={known ? choice! : ""} disabled={state === "loading" || state === "saving"} onChange={(e) => void choose(e.target.value)}>
+          {!known && <option value="" disabled>{state === "loading" ? "Loading…" : "Choose a family"}</option>}
+          {families.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+        </select>
+      </label>
+      <p className="muted-note" role="status">
+        {state === "failed" ? "That didn't work. Check your connection and choose again."
+          : state === "saved" ? "Saved."
+          : state === "ready" && !known ? "You're in more than one family, so choose one before Muse sends anything."
+          : ""}
+      </p>
+    </div>
   );
 }
 
@@ -212,15 +264,15 @@ export function ApproveApp({ id, who }: { id: string; who: string }) {
       </p>
       <h2>It will be able to</h2>
       <ul className="approve-list">
-        <li>Add recipe drafts for you to review</li>
+        <li>Add recipes from Instagram to your family&apos;s recipe book</li>
         <li>Check which Instagram posts you&apos;ve already added</li>
         <li>See your account&apos;s name and email address</li>
       </ul>
       <h2>It won&apos;t be able to</h2>
       <ul className="approve-list">
-        <li>See your recipes, comments, planner or grocery list</li>
+        <li>See the recipes you already have, or your comments, planner or grocery list</li>
         <li>See anyone else in your family</li>
-        <li>Save, change or delete anything</li>
+        <li>Change or delete anything</li>
       </ul>
       <p className="form-note approve-who">
         You&apos;ll be sent to <strong>{app.host}</strong>. Allow this only if you just started it yourself in Muse. You can
