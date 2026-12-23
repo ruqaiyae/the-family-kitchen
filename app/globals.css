@@ -603,3 +603,6 @@ button.log-title{min-height:2rem;text-decoration:underline;text-decoration-color
 button.log-title:hover{text-decoration-color:var(--green)}
 .log-text .comment-tools{margin-bottom:-6px}
 .log-text p{margin:0}
+.check-video{grid-column:1/-1;margin:0;font-size:.88rem;color:#8A5300}
+.check-video button{min-height:2.75rem;padding:0 6px;border:none;background:none;color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+@media (prefers-color-scheme: dark){.check-video{color:#E9B872}}

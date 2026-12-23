@@ -79,12 +79,16 @@ export default function Page() {
         your Google account.
       </p>
 
-      <h2>Adding recipes from text, links, photos and PDFs</h2>
+      <h2>Adding recipes from text, links, videos, photos and PDFs</h2>
       <p>
         When you add a recipe from a link, the app opens that page to read the recipe. Most recipe sites publish their
         recipes in a form the app can read directly. For pages that don&apos;t, and for pasted text, photos, screenshots
         and PDFs, what you add is sent to Google&apos;s Gemini to copy the recipe out. The app keeps only the draft recipe (and, for links, the address), never the text, file or page itself. Photos are made
         smaller in your browser before they&apos;re sent, which also leaves out where and how they were taken.
+      </p>
+      <p>
+        For a YouTube link, the app sends Gemini the video&apos;s address, and Gemini reads the public video itself. The app
+        keeps the draft recipe and the address, never the video.
       </p>
       <p>
         The app uses Gemini&apos;s free service. Under Google&apos;s terms for it, Google may use what&apos;s sent to improve
