@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { SlotKey } from "@/lib/types";
 import { useApp } from "./AppState";
 import { Gate } from "./Gate";
+import { isYouTube, MAX_VIDEO_MINUTES } from "@/lib/youtube";
 import { NEEDS_NAME, RecipeFields, useRecipeForm } from "./RecipeFields";
 
 type DraftRow = {
@@ -87,7 +88,7 @@ function Importer() {
     <section className="page add-page">
       <h1 className="page-title">Add a recipe</h1>
       <p className="lede">
-        Paste a recipe, or add a link or a photo, and we&apos;ll lay it out for you to check. We only copy what&apos;s written: anything the recipe
+        Paste a recipe, or add a link or a photo, and we&apos;ll lay it out for you to check. We only copy what&apos;s there: anything the recipe
         doesn&apos;t say is left empty and marked, never guessed.
       </p>
 
@@ -186,6 +187,12 @@ Reply with only this JSON and nothing else:
 }`;
 }
 
+function isYouTubeLink(link: string): boolean {
+  const l = link.trim();
+  const u = /^https?:\/\//i.test(l) ? l : "https://" + l;
+  return URL.canParse(u) && isYouTube(new URL(u).hostname);
+}
+
 function AddForms({ left, daily, onDone }: { left: number | null; daily: number; onDone: (left: number | null) => void }) {
   const { toast } = useApp();
   const [mode, setMode] = useState<"text" | "link" | "file" | "muse">("text");
@@ -266,7 +273,8 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
     : !!file;
   // A link may not need an import (most recipe sites publish the recipe as data), and Muse replies
   // never do, so those are never blocked here.
-  const blocked = out && mode !== "link" && mode !== "muse";
+  const youTube = mode === "link" && isYouTubeLink(link);
+  const blocked = out && (mode !== "link" || youTube) && mode !== "muse";
 
   async function copyPrompt() {
     try {
@@ -288,7 +296,7 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
           Paste text
         </button>
         <button type="button" className="chip" aria-pressed={mode === "link"} onClick={pick("link")}>
-          Website link
+          Website or YouTube link
         </button>
         <button type="button" className="chip" aria-pressed={mode === "file"} onClick={pick("file")}>
           Photo or PDF
@@ -357,8 +365,11 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
       ) : mode === "link" ? (
         <>
           <label className="field" htmlFor={id + "-l"}>
-            Link to a recipe page
-            <span className="hint">A recipe on a food blog or cooking site. Most don&apos;t use up an import.</span>
+            Link to a recipe page or video
+            <span className="hint">
+              A recipe on a food blog or cooking site, or a public YouTube video up to {MAX_VIDEO_MINUTES} minutes long. Most sites
+              don&apos;t use up an import. A video uses one.
+            </span>
           </label>
           <input
             key="link"
@@ -401,14 +412,14 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
       <div className="paste-actions">
         <button className="btn primary" disabled={busy || blocked || !ready}>
           {busy
-            ? mode === "file" ? "Reading the file…" : mode === "link" ? "Reading the page…" : mode === "muse" ? "Adding the recipes…" : "Reading the recipe…"
-            : mode === "file" ? "Read file" : mode === "link" ? "Read page" : mode === "muse" ? "Add recipes" : "Read recipe"}
+            ? mode === "file" ? "Reading the file…" : mode === "link" ? (youTube ? "Reading the video…" : "Reading the page…") : mode === "muse" ? "Adding the recipes…" : "Reading the recipe…"
+            : mode === "file" ? "Read file" : mode === "link" ? (youTube ? "Read video" : "Read page") : mode === "muse" ? "Add recipes" : "Read recipe"}
         </button>
         <p className="muted-note" id={id + "-left"}>
           {mode === "muse" ? "Doesn't use up an import"
             : left === null ? `${daily} a day`
             : !out ? `${left} of ${daily} left today`
-            : mode === "link" ? "No imports left today, but most recipe sites don't need one."
+            : mode === "link" ? (youTube ? "No imports left today. They reset at midnight Pacific time." : "No imports left today, but most recipe sites don't need one.")
             : "No imports left today. They reset at midnight Pacific time. Most website links and Instagram recipes still work."}
         </p>
       </div>
@@ -419,6 +430,7 @@ function AddForms({ left, daily, onDone }: { left: number | null; daily: number;
         </p>
       )}
       {busy && mode === "file" && <p className="muted-note" role="status">Photos and PDFs can take up to half a minute.</p>}
+      {busy && youTube && <p className="muted-note" role="status">Videos can take up to a minute.</p>}
       <p className="form-error" role="alert">{error ?? ""}</p>
     </form>
   );

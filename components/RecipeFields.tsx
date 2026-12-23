@@ -11,7 +11,7 @@ import type { Category, SlotKey } from "@/lib/types";
 const AISLES: Category[] = ["Produce", "Protein", "Dairy", "Bakery", "Pantry"];
 export const NEEDS_NAME = "Give the recipe a name first.";
 
-type IngRow = { key: number; name: string; amount: string; category: Category; missing: boolean; was?: { amount: string; ing: DraftIngredient } };
+type IngRow = { key: number; name: string; amount: string; category: Category; missing: boolean; unsure: boolean; was?: { amount: string; ing: DraftIngredient } };
 
 let nextKey = 1;
 
@@ -24,7 +24,7 @@ function exactQty(q: number): string {
 function toRows(ings: DraftIngredient[]): IngRow[] {
   return ings.map((i) => {
     const amount = i.qty !== null ? exactQty(i.qty) + (i.unit ? " " + i.unit : "") : i.amountText ?? "";
-    return { key: nextKey++, name: i.name, amount, category: i.category, missing: !!i.missing, was: { amount, ing: i } };
+    return { key: nextKey++, name: i.name, amount, category: i.category, missing: !!i.missing, unsure: !!i.unsure, was: { amount, ing: i } };
   });
 }
 
@@ -37,7 +37,7 @@ function fromRows(rows: IngRow[]): DraftIngredient[] {
       const was = r.was?.amount === r.amount ? r.was.ing : null;
       const split = was ? { qty: was.qty, unit: was.unit, amountText: was.amountText ?? "" } : amount ? splitAmount(amount) : { qty: null, unit: "", amountText: "" };
       // Still missing only if the source left it out and nobody has filled it in.
-      return { name: r.name.trim().slice(0, 80), category: r.category, ...split, ...(r.missing && !amount ? { missing: true } : {}) };
+      return { name: r.name.trim().slice(0, 80), category: r.category, ...split, ...(r.missing && !amount ? { missing: true } : {}), ...(r.unsure ? { unsure: true } : {}) };
     });
 }
 
@@ -69,6 +69,9 @@ export function useRecipeForm(start: RecipeStart) {
   const [mealType, setMealType] = useState<SlotKey | "">(start.mealType ?? "");
   const [rows, setRows] = useState<IngRow[]>(() => toRows(start.ingredients));
   const [steps, setSteps] = useState<string[]>(start.steps);
+  const [unsureSteps, setUnsureSteps] = useState<string[]>(() =>
+    (start.missingNote?.match(/Check in the video: .*?\bsteps? ([\d, ]+)\.$/)?.[1].split(", ") ?? []).flatMap((n) => start.steps[Number(n) - 1]?.trim() ?? []),
+  );
   const nameId = useId();
 
   const ingredients = fromRows(rows);
@@ -79,6 +82,9 @@ export function useRecipeForm(start: RecipeStart) {
   const hint = {
     servingsRange: !!start.missingNote?.includes("it gives a range"),
     yieldText: start.missingNote?.match(/number of servings \(it says "(.*?)"\)/)?.[1],
+    video: /Not clear from the video: |Check in the video: /.test(start.missingNote ?? ""),
+    // Steps are remembered by their words, so moving or removing others doesn't lose the mark.
+    unsureSteps: cleanSteps.flatMap((s, i) => (unsureSteps.includes(s) ? [i + 1] : [])),
   };
   // The note updates as the recipe is filled in. Until a gap is filled (or made), the note it came
   // with stays, so fixing a typo never rewrites what someone else wrote about it.
@@ -122,7 +128,20 @@ export function useRecipeForm(start: RecipeStart) {
     mealType, setMealType, rows, setRows, setRow, steps, setSteps, nameId, servingsBad, minutesBad, fields, check,
     /** Whether any box we can check is still empty. */
     gaps: now.incomplete,
+    video: hint.video,
+    isUnsureStep: (s: string) => !!s.trim() && unsureSteps.includes(s.trim()),
+    stepIsRight: (s: string) => setUnsureSteps((cur) => cur.filter((x) => x !== s.trim())),
   };
+}
+
+/** Under something only one of the two readings of a video caught. */
+function CheckVideo({ what, onRight }: { what: string; onRight: () => void }) {
+  return (
+    <p className="check-video">
+      Check this in the video.{" "}
+      <button type="button" onClick={onRight}>It&apos;s right<span className="sr-only">: {what}</span></button>
+    </p>
+  );
 }
 
 export function RecipeFields({ form: f, collections, nameMissing }: { form: ReturnType<typeof useRecipeForm>; collections: string[]; nameMissing: boolean }) {
@@ -171,9 +190,9 @@ export function RecipeFields({ form: f, collections, nameMissing }: { form: Retu
                 <span className="sr-only">Amount for ingredient {i + 1}</span>
                 <input
                   value={r.amount}
-                  onChange={(e) => f.setRow(r.key, { amount: e.target.value })}
+                  onChange={(e) => f.setRow(r.key, { amount: e.target.value, unsure: false })}
                   maxLength={80}
-                  placeholder={r.missing ? "Not given" : "Amount"}
+                  placeholder={r.missing ? (f.video ? "Check video" : "Not given") : "Amount"}
                   className={r.missing && !r.amount.trim() ? "is-missing" : undefined}
                 />
               </label>
@@ -190,6 +209,9 @@ export function RecipeFields({ form: f, collections, nameMissing }: { form: Retu
               <button type="button" className="icon-btn" aria-label={`Remove ${r.name || "ingredient " + (i + 1)}`} onClick={() => f.setRows((cur) => cur.filter((x) => x.key !== r.key))}>
                 ×
               </button>
+              {r.unsure && (
+                <CheckVideo what={r.name || "ingredient " + (i + 1)} onRight={() => f.setRow(r.key, { unsure: false })} />
+              )}
             </li>
           ))}
         </ul>
@@ -197,7 +219,7 @@ export function RecipeFields({ form: f, collections, nameMissing }: { form: Retu
           type="button"
           className="btn small"
           disabled={f.rows.length >= 100}
-          onClick={() => f.setRows((cur) => [...cur, { key: nextKey++, name: "", amount: "", category: "Pantry", missing: false }])}
+          onClick={() => f.setRows((cur) => [...cur, { key: nextKey++, name: "", amount: "", category: "Pantry", missing: false, unsure: false }])}
         >
           Add an ingredient
         </button>
@@ -215,6 +237,7 @@ export function RecipeFields({ form: f, collections, nameMissing }: { form: Retu
               <button type="button" className="icon-btn" aria-label={`Remove step ${i + 1}`} onClick={() => f.setSteps((cur) => cur.filter((_, j) => j !== i))}>
                 ×
               </button>
+              {f.isUnsureStep(s) && <CheckVideo what={"step " + (i + 1)} onRight={() => f.stepIsRight(s)} />}
             </li>
           ))}
         </ol>

@@ -3,12 +3,13 @@
 // recipe is read from the data the site publishes, with no AI), our own check clears anything that
 // isn't in the source, and the results are saved as drafts the person reviews before they become
 // recipes. The text, file or page itself is never stored; for links, the address is.
-import { extractRecipes, GeminiError, type Source } from "@/lib/gemini";
-import { checkRecipe, type RawRecipe } from "@/lib/importCheck";
+import { extractRecipes, GeminiError, readVideo, type Source } from "@/lib/gemini";
+import { checkRecipe, type CheckedRecipe, type RawRecipe } from "@/lib/importCheck";
 import { checkUrl, fetchPage, PageError } from "@/lib/fetchPage";
 import { readableText, recipesFromStructuredData } from "@/lib/recipePage";
 import { MuseError, readMuseReply } from "@/lib/museImport";
 import { MAX_DRAFTS, saveMuseDrafts } from "@/lib/museSave";
+import { compareReadings, isYouTube, MAX_VIDEO_MINUTES, videoId } from "@/lib/youtube";
 import { createClient } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
@@ -46,7 +47,7 @@ function pdfPages(b: Uint8Array): number {
 
 type Input =
   | { source: Source; kind: "text" | "photo" | "pdf" }
-  | { url: URL; kind: "link" }
+  | { url: URL; kind: "link"; video?: string }
   | { muse: string; kind: "muse" }
   | { error: string; status: number };
 
@@ -64,7 +65,6 @@ const PAGE_ERRORS: Record<PageError["reason"], string> = {
 // Sites that only show recipes to signed-in visitors or inside videos.
 const UNSUPPORTED: [RegExp, string][] = [
   [/(^|\.)instagram\.com$/, "Instagram posts can't be read from a link. Copy the caption and paste it instead."],
-  [/(^|\.)(youtube\.com|youtu\.be)$/, "YouTube videos can't be read from a link yet. If the recipe is in the description, paste that instead."],
   [/(^|\.)tiktok\.com$/, "TikTok videos can't be read from a link. If the recipe is in the caption, paste that instead."],
   [/(^|\.)(facebook\.com|fb\.watch)$/, "Facebook posts can't be read from a link. Copy the recipe and paste it instead."],
 ];
@@ -112,6 +112,11 @@ async function readInput(request: Request): Promise<Input> {
       }
       const blocked = UNSUPPORTED.find(([re]) => re.test(url.hostname.toLowerCase()));
       if (blocked) return { error: blocked[1], status: 400 };
+      if (isYouTube(url.hostname)) {
+        const video = videoId(url);
+        if (!video) return { error: "That YouTube link isn't to one video. Open the video and copy its link.", status: 400 };
+        return { url: new URL("https://www.youtube.com/watch?v=" + video), kind: "link", video };
+      }
       return { url, kind: "link" };
     }
     if (text.length < 20) return { error: "Paste a little more of the recipe: at least a line or two.", status: 400 };
@@ -184,13 +189,17 @@ export async function POST(request: Request) {
     if (had.data) return reply(409, { error: "You've already added the recipe from that link." });
     if (waiting.data?.length) return reply(409, { error: "That recipe is already waiting below, in To review." });
 
+    label = input.url.hostname.replace(/^www\./i, "").slice(0, 140);
+  }
+
+  const video = "video" in input ? input.video : undefined;
+  if (input.kind === "link" && !video) {
     let html: string;
     try {
       html = (await fetchPage(input.url)).html;
     } catch (e) {
       return reply(502, { error: PAGE_ERRORS[e instanceof PageError ? e.reason : "unreachable"] });
     }
-    label = input.url.hostname.replace(/^www\./i, "").slice(0, 140);
     // Most recipe sites publish the recipe as data for search engines: read that, no AI needed.
     fromPage = recipesFromStructuredData(html);
     if (!fromPage) {
@@ -203,9 +212,10 @@ export async function POST(request: Request) {
   }
 
   let left: number | null = null;
-  let result: { recipes: RawRecipe[]; sourceText: string };
+  let checked: CheckedRecipe[];
+  const check = (r: { recipes: RawRecipe[]; sourceText: string }) => r.recipes.map((x) => checkRecipe(x, r.sourceText));
   if (fromPage) {
-    result = fromPage;
+    checked = check(fromPage);
     const l = await supabase.rpc("ai_imports_left");
     left = l.error ? null : (l.data as number);
   } else {
@@ -224,11 +234,14 @@ export async function POST(request: Request) {
     left = claim.data as number;
 
     try {
-      result = await extractRecipes(source!);
+      checked = video ? compareReadings(...(await readVideo(video))) : check(await extractRecipes(source!));
     } catch (e) {
       const reason = e instanceof GeminiError ? e.reason : "failed";
       const error =
-        reason === "busy" ? "The recipe reader is busy right now. Try again in a minute."
+        reason === "not_public" ? "We couldn't open that video. Check the link, and that the video is public."
+        : reason === "long_video" ? `That video is longer than ${MAX_VIDEO_MINUTES} minutes. If the recipe is in its description, paste that instead.`
+        : reason === "busy" && video ? "We can't read videos right now. Try again in a minute, or tomorrow if it still doesn't work."
+        : reason === "busy" ? "The recipe reader is busy right now. Try again in a minute."
         : reason === "blocked" ? "The recipe reader wouldn't read that."
         : reason === "too_long" ? "That's too much to read at once. Try one recipe at a time."
         : "The recipe reader didn't answer. Try again in a moment.";
@@ -236,12 +249,11 @@ export async function POST(request: Request) {
     }
   }
 
-  const checked = result.recipes
-    .map((r) => checkRecipe(r, result.sourceText))
-    .filter((r) => r.ingredients.length || r.steps.length);
+  checked = checked.filter((r) => r.ingredients.length || r.steps.length);
   if (!checked.length) {
     const error =
       input.kind === "text" ? "We couldn't find a recipe in that text. Check it has ingredients or steps."
+      : video ? "We couldn't find a recipe in that video. If it's in the description, paste that instead."
       : input.kind === "link" ? "We couldn't find a recipe on that page. Copy the recipe and paste it instead."
       : "We couldn't read a recipe in that file. Try a clearer photo, or one with the ingredients and steps in view.";
     return reply(422, { error: fromPage ? error : error + COUNTED, left });

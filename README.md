@@ -21,6 +21,7 @@ The AI follows one rule: **it never fills gaps.** If a recipe doesn't give an am
 | Pasted text | Google's Gemini copies the recipe out |
 | Photo, screenshot or PDF | Gemini writes out the words it can read, then copies the recipe from them |
 | Website link | Read from the recipe data most sites publish, with no AI. Other pages fall back to Gemini |
+| YouTube link | Gemini reads the recipe from a public video, up to 20 minutes long |
 | Instagram | Through Muse, Meta's AI: copy a prompt into Muse, then paste its reply |
 
 Every recipe arrives as a draft. You check it, fix anything you like, and then save it to your family's book. Links to websites and posts are kept as the source, and the same link isn't added twice.
@@ -60,9 +61,10 @@ Telling an AI not to guess isn't enough, so the app checks its work.
 3. **Whatever is missing is listed** on the draft and on the saved recipe.
 4. **A person has the last word.** Nothing reaches the recipe book until someone has reviewed it.
 
-There are two limits to that check, and the app is open about both:
+There are three limits to that check:
 
 - **Photos and PDFs** have no text to compare with, so the result is checked against what Gemini read. The review step matters most here.
+- **YouTube videos** have no text either, so each one is read twice, separately. If the two readings disagree on an amount, it's left empty. Anything only one of them caught is marked to check in the video.
 - **Instagram recipes** come with steps in Muse's own words, so they're labelled as Muse's summary. If a recipe is only spoken in the video, it's labelled as unchecked.
 
 ## Privacy and safety
@@ -78,8 +80,7 @@ There are two limits to that check, and the app is open about both:
 ## What is coming next
 
 1. A direct connection to Muse, so Instagram recipes arrive as drafts without copying and pasting.
-2. YouTube links.
-3. A bot check on guest visits and email sign-in.
+2. A bot check on guest visits and email sign-in.
 
 ## Running costs
 
@@ -130,6 +131,6 @@ sh supabase/tests/run-local.sh
 |---|---|
 | `app/` | The pages, and the server routes for importing recipes and cleaning up unused photos |
 | `components/` | The pieces each page is built from, the pop-ups, and the shared app state |
-| `lib/` | The recipe readers, the never-guess check, dish photos and badges, dates, and the grocery list logic |
+| `lib/` | The recipe readers, the never-guess check, YouTube videos, dish photos and badges, dates, and the grocery list logic |
 | `supabase/` | The database setup, its access rules, and their tests |
 | `images/recipes/` | Photos for the sample family's recipes |

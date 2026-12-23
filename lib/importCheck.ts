@@ -24,6 +24,8 @@ export type DraftIngredient = {
   amountText: string;
   category: Category;
   missing?: boolean;
+  /** Caught by only one of the two readings of a video, so the person should check it. */
+  unsure?: boolean;
 };
 
 export type CheckedRecipe = {
@@ -128,7 +130,9 @@ export function splitAmount(amount: string): { qty: number | null; unit: string;
   return { qty: n.value, unit: n.rest.replace(/\.$/, ""), amountText: "" };
 }
 
-/** Whole number of servings, only when the source gives one number ("Serves 4"). */
+/** Words that make a number a serving size, not how many pancakes it makes. */
+export const PEOPLE = /serv|portion|porcion|porzion|porç|person|people|feed|adult|kid|child|guest|famil/i;
+
 export type ServingsRead = { value: number | null; range: boolean; yieldText?: string };
 
 /**
@@ -139,6 +143,11 @@ export type ServingsRead = { value: number | null; range: boolean; yieldText?: s
 export function parseServings(text: string): ServingsRead {
   const t = normalize(text);
   if (/\b(makes?|yields?|yielding)\b/.test(t) && !/\b(serv|portion|people|person|persons)/.test(t)) {
+    return { value: null, range: false, yieldText: text.trim().slice(0, 80) };
+  }
+  // "12 pancakes" is a yield too. A bare number, or one with a word for people or portions, is servings.
+  const people = PEOPLE.test(t);
+  if (!people && /\d/.test(t) && /[a-z\u00c0-\u024f]/.test(t.replace(/\b(for|about|around|approx|approximately|roughly|up to)\b/g, ""))) {
     return { value: null, range: false, yieldText: text.trim().slice(0, 80) };
   }
   if (/\d\s*(-|to|or)\s*\d/.test(t)) return { value: null, range: true };
@@ -175,7 +184,7 @@ function list(items: string[]): string {
  * What a draft is missing, worked out from its fields. Used when the check runs, and again when
  * someone saves after editing, so the note always matches the recipe as saved.
  */
-export function missingFrom(d: DraftFields, extra: { servingsRange?: boolean; yieldText?: string } = {}) {
+export function missingFrom(d: DraftFields, extra: { servingsRange?: boolean; yieldText?: string; video?: boolean; unsureSteps?: number[] } = {}) {
   const parts: string[] = [];
   if (!d.ingredients.length) parts.push("the ingredients");
   const noAmount = d.ingredients.filter((i) => i.missing && i.qty === null).map((i) => i.name.toLowerCase());
@@ -192,8 +201,15 @@ export function missingFrom(d: DraftFields, extra: { servingsRange?: boolean; yi
     );
   }
   if (d.minutes === null) parts.push("the total time");
-  const note = parts.length ? "Not in the source: " + parts.join("; ") + "." : null;
-  return { incomplete: parts.length > 0, missingNote: note };
+  const notes = parts.length ? [(extra.video ? "Not clear from the video: " : "Not in the source: ") + parts.join("; ") + "."] : [];
+  const names = d.ingredients.filter((i) => i.unsure).map((i) => i.name.toLowerCase());
+  const steps = extra.unsureSteps ?? [];
+  const unsure = [
+    ...(names.length > 8 ? [...names.slice(0, 8), names.length - 8 + " more ingredients"] : names),
+    ...(steps.length ? [(steps.length === 1 ? "step " : "steps ") + steps.join(", ")] : []),
+  ];
+  if (unsure.length) notes.push("Check in the video: " + unsure.join("; ") + ".");
+  return { incomplete: notes.length > 0, missingNote: notes.length ? notes.join(" ").slice(0, 1000) : null };
 }
 
 /**
