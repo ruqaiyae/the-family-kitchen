@@ -1,6 +1,7 @@
 // "I made this": logging dishes, their photos, and choosing a recipe's cover.
 import { createClient } from "@/lib/supabase/client";
-import { BUCKET, photoLinks } from "./dishPhotos";
+import { BUCKET } from "./dishPhotoFiles";
+import { photoLinks } from "./dishPhotos";
 import { KitchenError, mustChange } from "./kitchen";
 import { imageFor } from "./sampleImages";
 import type { Dish } from "./types";

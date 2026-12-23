@@ -1,8 +1,8 @@
 // Dish photo files: making them small enough in the browser, and temporary links to show them.
 // The files are private, so every photo needs a link that Supabase signs for this person.
 import { createClient } from "@/lib/supabase/client";
+import { BUCKET } from "./dishPhotoFiles";
 
-export const BUCKET = "dish-photos";
 /** The same limit the storage bucket enforces. */
 const MAX_BYTES = 400 * 1024;
 
