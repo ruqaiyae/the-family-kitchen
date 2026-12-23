@@ -44,6 +44,13 @@ Every recipe arrives as a draft. You check it, fix anything you like, and then s
 - Tick things off, mark what you already have at home, or copy the list.
 - An ingredient with no amount is listed by name only, never with a guessed amount.
 
+### Dish photos and rewards
+
+- Tap "I made this" on a recipe and add a photo of your version. The first photo becomes the cover of a recipe that has no picture, with credit to the cook. The person who added the recipe can choose another.
+- Keep a "Cooked by me" log of everything you've made, with or without a photo.
+- Earn badges for cooking milestones, such as 10 dishes, 5 cuisines or a full planned week.
+- See the family scoreboard and the Cook of the month. Only dishes with a photo count.
+
 ## How "never guess" works
 
 Telling an AI not to guess isn't enough, so the app checks its work.
@@ -60,19 +67,19 @@ There are two limits to that check, and the app is open about both:
 
 ## Privacy and safety
 
-- **Private by default.** The database's own access rules decide who can see each recipe, comment and planner, so it doesn't depend on the page getting it right.
+- **Private by default.** The database's own access rules decide who can see each recipe, comment, planner and photo, so it doesn't depend on the page getting it right.
 - **Secret keys stay on the server.** They are never sent to the browser or saved in this repository.
-- **Files you import aren't kept.** Photos and PDFs are read once and never stored.
-- **Daily limits.** 20 AI imports a day for each person, 3 for guests, and 200 for the whole site.
+- **Files you import aren't kept.** Photos and PDFs added to import a recipe are read once and never stored.
+- **Dish photos are kept, and private to the family.** They're made smaller in the browser first, which also removes where they were taken. Deleting a dish deletes its photo.
+- **Daily limits.** 20 AI imports a day for each person, 3 for guests, and 200 for the whole site. Guests can add 3 dish photos, and everyone else 30 a day.
 - **Safe links.** The importer opens public web pages only, and refuses private network addresses even when a link redirects to one.
 - **Clear about AI.** The privacy page explains what's sent to Gemini, and that Google may use it to improve its products.
 
 ## What is coming next
 
 1. A direct connection to Muse, so Instagram recipes arrive as drafts without copying and pasting.
-2. Dish photos ("I made this") and rewards for cooking.
-3. YouTube links.
-4. A bot check on guest visits and email sign-in.
+2. YouTube links.
+3. A bot check on guest visits and email sign-in.
 
 ## Running costs
 
@@ -86,7 +93,7 @@ I designed and directed it, and it was built with [Claude](https://claude.com/cl
 
 - [Next.js](https://nextjs.org) (App Router) with TypeScript
 - Tailwind CSS, alongside the original hand-written styles
-- [Supabase](https://supabase.com) for sign-in and the database
+- [Supabase](https://supabase.com) for sign-in, the database and photo storage
 - [Google Gemini](https://ai.google.dev) for reading recipes
 - Hosted on [Vercel](https://vercel.com)
 
@@ -121,8 +128,8 @@ sh supabase/tests/run-local.sh
 
 | Folder | What is in it |
 |---|---|
-| `app/` | The pages, and the server routes for importing recipes |
+| `app/` | The pages, and the server routes for importing recipes and cleaning up unused photos |
 | `components/` | The pieces each page is built from, the pop-ups, and the shared app state |
-| `lib/` | The recipe readers, the never-guess check, dates, and the grocery list logic |
+| `lib/` | The recipe readers, the never-guess check, dish photos and badges, dates, and the grocery list logic |
 | `supabase/` | The database setup, its access rules, and their tests |
 | `images/recipes/` | Photos for the sample family's recipes |

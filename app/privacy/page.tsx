@@ -30,6 +30,10 @@ export default function Page() {
           <strong>Recipes and comments</strong> that you or your family members add.
         </li>
         <li>
+          <strong>Your cooking log and dish photos:</strong> which recipes you made, on which day, and any photo you
+          added. Your badges and the family scoreboard are worked out from these.
+        </li>
+        <li>
           <strong>Your meal planner and grocery list:</strong> the meals you plan, the servings you set, and the items
           you tick off or mark as already at home.
         </li>
@@ -52,6 +56,14 @@ export default function Page() {
       <h2>Who can see it</h2>
       <ul>
         <li>A family&apos;s recipes and comments are seen by the people in that family.</li>
+        <li>
+          The dishes you log, your photos and your place on the scoreboard are seen by the people in that family. Your
+          badges are shown only to you. If you leave the family, the dishes and photos you added there stay with it,
+          unless you delete them.
+        </li>
+        <li>
+          If a photo is a recipe&apos;s cover, someone who shares a meal planner with that recipe on it can see it too.
+        </li>
         <li>People in your families can see your name.</li>
         <li>
           Your meal planner and grocery list are yours alone, unless you sync them with someone. Then both of you see
@@ -91,10 +103,22 @@ export default function Page() {
         anything. You can disconnect it at any time.
       </p>
 
+      <h2>Dish photos</h2>
+      <p>
+        When you add a photo of a dish, your browser makes it smaller first. That also removes hidden details, such as
+        where it was taken. Unlike files you import, dish photos are kept, until you delete the dish. They aren&apos;t
+        sent to any AI.
+      </p>
+      <p>
+        Photos are private. The app shows them through temporary links that stop working after 12 hours. When you delete
+        a dish, its photo is deleted too. Any photo file left behind is removed by a daily clean-up.
+      </p>
+
       <h2>Guest visits</h2>
       <p>
         Explore as a guest gives you a temporary account and your own copy of a sample family. Nobody else sees it. The
-        guest account and everything in it is deleted automatically after 24 hours.
+        guest account and everything in it is deleted automatically after 24 hours. Any photo files are removed by the
+        next daily clean-up.
       </p>
 
       <h2>What&apos;s kept in your browser</h2>

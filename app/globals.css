@@ -57,7 +57,7 @@ nav.pages a[aria-current="page"]{background:var(--green-bg);color:var(--green)}
   .head-inner,.site-head.shrunk .head-inner{padding:12px 16px}
   .brand{font-size:1.5rem}
   .site-head.shrunk .brand{font-size:1.25rem}
-  nav.pages{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0;display:grid;grid-template-columns:repeat(3,1fr);gap:0;
+  nav.pages{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0;display:grid;grid-template-columns:repeat(4,1fr);gap:0;
     padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line)}
   nav.pages a{flex-direction:column;justify-content:center;gap:2px;padding:6px 4px;min-height:3.25rem;font-size:.75rem;border-radius:12px}
   nav.pages a svg{display:block}
@@ -548,3 +548,58 @@ div.comments-state{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .connected li>span:first-child{display:grid;overflow-wrap:anywhere;min-width:0}
 .approve-list{margin:0 0 18px;padding-left:1.2em;display:grid;gap:6px}
 .approve-who{overflow-wrap:anywhere}
+
+/* "I made this": the form, everyone's versions, and the credit on a cover photo */
+.cooked-form{max-width:480px;display:flex;flex-direction:column;gap:14px}
+.cooked-form h2,.cooked-form .muted-note{margin:0}
+.cooked-form .muted-note:empty{display:none}
+.cooked-preview{position:relative;aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:var(--surface2)}
+.cooked-preview img{object-fit:contain}
+.cooked-form .confirm-actions{flex-wrap:wrap;margin-top:0}
+.photo-by{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);padding:5px 11px;border-radius:999px;background:rgba(10,18,15,.72);color:#fff;font-size:.82rem;font-weight:600;overflow-wrap:anywhere}
+.comments .dish-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,45%),1fr));gap:18px 14px}
+.comments .dish-grid li{padding:0;border:none;min-width:0}
+.dish-photo{position:relative;aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:var(--green-bg)}
+.dish-photo img{object-fit:cover}
+.dish-photo .badge{position:absolute;left:8px;top:8px}
+.dish-ask{display:flex;flex-direction:column;gap:8px}
+.dish-grid .comment-tools{flex-wrap:wrap}
+.comment-tools button:disabled{opacity:.6;cursor:progress}
+
+/* The Cooking page: scoreboard, badges and log */
+.cooking-page .lede{margin-top:8px}
+.cook-block{margin-top:36px}
+.cook-block h2{margin:0 0 12px;font-size:1.5rem}
+.cook-block h2:focus{outline:none}
+.cook-months{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}
+.cook-month{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;display:flex;flex-direction:column;gap:2px;color:var(--muted);font-size:.92rem}
+.cook-month b{font-family:var(--display);font-size:1.45rem;line-height:1.2;color:var(--ink);overflow-wrap:anywhere}
+.cook-month.won{background:var(--gold-bg);border-color:transparent}
+.cook-month.won span{color:var(--ink)}
+.score-wrap{margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:4px 20px}
+.scores{width:100%;border-collapse:collapse}
+.scores th,.scores td{padding:12px 0;text-align:right;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.scores thead th{border-top:none;color:var(--muted);font-size:.85rem;font-weight:600}
+.scores th:first-child{text-align:left;overflow-wrap:anywhere}
+.scores tbody th{font-weight:600}
+.scores td:nth-child(2),.scores th:nth-child(2){padding-left:12px;padding-right:20px}
+.scores .mine th,.scores .mine td{color:var(--green);font-weight:700}
+.badge-grid{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,45%),1fr));gap:12px}
+.badge-grid li{border:1.5px dashed var(--line-strong);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:.88rem}
+.badge-grid li.got{background:var(--surface);border:1.5px solid var(--saffron)}
+.badge-grid b{color:var(--ink);font-size:1rem}
+.medal{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;margin-bottom:6px;background:var(--surface2);color:var(--muted);font-family:var(--display);font-weight:800;font-size:1.1rem}
+.got .medal{background:var(--saffron);color:var(--saffron-ink)}
+.badge-state{margin-top:auto;padding-top:6px;font-weight:700}
+.got .badge-state{color:var(--gold)}
+.cook-log{list-style:none;margin:0 0 16px;padding:0}
+.cook-log li{display:flex;gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+.cook-log li:first-child{border-top:none}
+.log-photo{flex:none;position:relative;width:88px;height:88px;border-radius:14px;overflow:hidden;background:var(--green-bg);color:var(--green);display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:1.8rem}
+.log-photo img{object-fit:cover}
+.log-text{min-width:0;display:flex;flex-direction:column;align-items:flex-start;color:var(--muted);font-size:.92rem}
+.log-title{padding:0;min-height:0;border:none;background:none;text-align:left;font-family:var(--display);font-weight:700;font-size:1.1rem;color:var(--ink);overflow-wrap:anywhere}
+button.log-title{min-height:2rem;text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:4px}
+button.log-title:hover{text-decoration-color:var(--green)}
+.log-text .comment-tools{margin-bottom:-6px}
+.log-text p{margin:0}

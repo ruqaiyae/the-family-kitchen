@@ -1,7 +1,6 @@
 "use client";
 
 // The three pop-ups from the original site (recipe, meal picker, replace confirmation) and the toast.
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { defaultSlotFor, SLOT_LABEL, slotRecipes } from "@/lib/data";
 import { DOW_NAMES, fmtDayLabel, isoOf, MONTH_NAMES, parseIso } from "@/lib/dates";
@@ -10,7 +9,10 @@ import { deleteRecipe, KitchenError } from "@/lib/kitchen";
 import type { Recipe } from "@/lib/types";
 import { useApp } from "./AppState";
 import { Comments } from "./Comments";
+import { CookedBy } from "./CookedBy";
+import { CookedForm } from "./CookedForm";
 import { EditRecipe } from "./EditRecipe";
+import { Photo } from "./Photo";
 
 export function Overlays() {
   const { overlay, closeOverlays, recipeById } = useApp();
@@ -73,7 +75,20 @@ export function Overlays() {
     const r = recipeById(overlay.recipeId);
     return r ? <ConfirmDelete key={r.id} recipe={r} /> : null;
   }
+  if (overlay.kind === "cooked") {
+    const r = recipeById(overlay.recipeId);
+    return r ? <Cooked key={r.id} recipe={r} dishId={overlay.dishId} /> : null;
+  }
   return <ConfirmReplace />;
+}
+
+/** A tap outside doesn't close this one, so a chosen photo isn't lost by accident. */
+function Cooked({ recipe, dishId }: { recipe: Recipe; dishId?: string }) {
+  return (
+    <Backdrop labelledBy="cookedTitle" stay>
+      <CookedForm recipe={recipe} dishId={dishId} />
+    </Backdrop>
+  );
 }
 
 const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -121,7 +136,7 @@ function CloseX() {
 }
 
 function RecipeModal({ recipeId }: { recipeId: string }) {
-  const { me, setOverlay, recipeById } = useApp();
+  const { me, families, setOverlay, recipeById } = useApp();
   const r = recipeById(recipeId);
   const [servings, setServings] = useState(r?.servings ?? 4);
   if (!r) return null;
@@ -134,7 +149,8 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
         <div className="r-top">
           {r.img && (
             <div className="r-photo">
-              <Image src={r.img} alt={r.alt || r.title} fill sizes="(max-width: 760px) 100vw, 520px" />
+              <Photo src={r.img} alt={r.alt || r.title} fill sizes="(max-width: 760px) 100vw, 520px" />
+              {r.coverBy && <span className="photo-by">Photo by {r.coverBy.id === me?.id ? "you" : r.coverBy.name}</span>}
             </div>
           )}
           <div className="r-info">
@@ -172,6 +188,9 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
                 </svg>
                 Add to meal planner
               </button>
+              {families.some((f) => f.id === r.familyId) && (
+                <button className="btn" onClick={() => setOverlay({ kind: "cooked", recipeId: r.id })}>I made this</button>
+              )}
               {!!me && r.createdBy === me.id && (
                 <>
                   <button className="btn" onClick={() => setOverlay({ kind: "edit", recipeId: r.id })}>Edit recipe</button>
@@ -216,6 +235,7 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
             </ol>
           </div>
         </div>
+        <CookedBy recipe={r} />
         <Comments recipe={r} />
       </div>
     </Backdrop>
@@ -364,7 +384,7 @@ function ConfirmDelete({ recipe: r }: { recipe: Recipe }) {
             (planned
               ? `It's on your meal planner ${planned === 1 ? "once" : planned + " times"}, and will come off that and anyone else's. `
               : "It will also come off any family member's meal planner. ") +
-            "This can't be undone."}
+            "Dishes people logged from it stay in their cooking logs. This can't be undone."}
         </p>
         <p className="form-error" role="alert">{error ?? ""}</p>
         <div className="confirm-actions">

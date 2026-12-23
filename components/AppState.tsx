@@ -1,6 +1,6 @@
 "use client";
 
-// Everything the three pages share: the signed-in person's kitchen (families, recipes, planner and
+// Everything the pages share: the signed-in person's kitchen (families, recipes, planner and
 // grocery ticks, loaded from the database), the open pop-ups and the toast. Changes show at once
 // and are saved in the background; if a save fails, the page says so and reloads what's saved.
 
@@ -19,6 +19,8 @@ export type Overlay =
   | { kind: "dayPicker"; recipeId: string; servings?: number }
   | { kind: "edit"; recipeId: string }
   | { kind: "delete"; recipeId: string }
+  /** "I made this", or adding a photo to a dish that was logged without one. */
+  | { kind: "cooked"; recipeId: string; dishId?: string }
   | { kind: "confirm"; iso: string; slot: SlotKey; recipe: string; servings: number }
   | null;
 

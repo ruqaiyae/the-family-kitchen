@@ -8,7 +8,7 @@ import heroImg from "@/images/recipes/chicken-biryani.jpg";
 import { useApp } from "./AppState";
 import { TurnstileNote, useTurnstile } from "./Turnstile";
 
-export function Gate({ page, children }: { page: "home" | "planner" | "groceries" | "add"; children: React.ReactNode }) {
+export function Gate({ page, children }: { page: "home" | "planner" | "groceries" | "cooking" | "add"; children: React.ReactNode }) {
   const { status, reload } = useApp();
 
   if (status === "loading") {
@@ -104,10 +104,11 @@ function Welcome() {
 const PROMPTS = {
   planner: { title: "Meal planner", text: "Sign in to see your meal planner, or look around as a guest first.", next: "/calendar" },
   groceries: { title: "Groceries", text: "Sign in to see your grocery list, or look around as a guest first.", next: "/groceries" },
+  cooking: { title: "Cooking", text: "Sign in to see your cooking log and family scoreboard, or look around as a guest first.", next: "/cooking" },
   add: { title: "Add a recipe", text: "Sign in to add recipes to your family's book, or try it as a guest first.", next: "/add" },
 };
 
-function SignInPrompt({ page }: { page: "planner" | "groceries" | "add" }) {
+function SignInPrompt({ page }: { page: "planner" | "groceries" | "cooking" | "add" }) {
   const p = PROMPTS[page];
   return (
     <section className="page gate-note">
