@@ -613,3 +613,15 @@ button.log-title:hover{text-decoration-color:var(--green)}
 .save-all{margin-top:12px}
 .muse-family{margin:20px 0}
 .muse-family p{margin:6px 0 0}
+.nutrition{padding:28px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.nutrition h3,.nutrition p{margin:0}
+.nutrition-head{display:flex;align-items:center;gap:10px}
+.nutrition-head .badge{background:var(--green-bg);color:var(--green)}
+.nutrition dl{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.nutrition dl div{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.nutrition dt{font-size:.8rem;color:var(--muted)}
+.nutrition dd{margin:0;font-family:var(--display);font-weight:700;font-size:1.1rem}
+.nutrition-left{font-size:.92rem}
+.nutrition summary{cursor:pointer;min-height:2.75rem;display:flex;align-items:center;font-weight:600;color:var(--green);width:fit-content}
+.nutrition details p,.nutrition details ul{font-size:.88rem;color:var(--muted);max-width:70ch}
+.nutrition details ul{margin:10px 0;padding-left:18px}
