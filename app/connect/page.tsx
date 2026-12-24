@@ -1,9 +1,9 @@
-// Connecting Muse, Meta's AI, so it can send Instagram recipes straight to To review.
+// Connecting Muse, Meta's AI, so it can send Instagram recipes straight to the family's recipe book.
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ConnectedApps, ConnectSteps } from "@/components/Connect";
+import { ConnectedApps, ConnectSteps, MuseFamily } from "@/components/Connect";
 import { getCurrentUser } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Connect Muse · The Family Kitchen" };
@@ -49,6 +49,7 @@ async function Connect() {
   return (
     <>
       <ConnectSteps address={address} />
+      <MuseFamily />
       <ConnectedApps />
     </>
   );

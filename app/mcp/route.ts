@@ -1,13 +1,14 @@
 // The address people give Muse, Meta's AI, so it can send recipes from their saved Instagram posts.
 // It speaks MCP, the standard way AI assistants use other apps. Muse can do two things here: ask
-// which posts have been added already, and add drafts. A draft becomes a recipe only when the
-// person reviews and saves it. Every recipe goes through the same checks as a pasted reply.
+// which posts have been added already, and add recipes, which go straight into the family's recipe
+// book. Every recipe goes through the same checks as a pasted reply.
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { connectedClient } from "@/lib/connector";
 import { instagramPost, MAX_MUSE_RECIPES, readMuseRecipes } from "@/lib/museImport";
+import { saveMuseImports } from "@/lib/saveImports";
 import { knownPosts, MAX_DRAFTS, saveMuseDrafts } from "@/lib/museSave";
 
 export const maxDuration = 30;
@@ -34,9 +35,10 @@ const TOOLS: Tool[] = [
   },
   {
     name: "add_recipe_drafts",
-    title: "Add recipes to review",
+    title: "Add recipes",
     description:
-      "Adds recipes from the person's Instagram posts to The Family Kitchen as drafts for them to review. " +
+      "Adds recipes from the person's Instagram posts to their family's recipe book in The Family Kitchen. " +
+      `Send up to ${MAX_MUSE_RECIPES} at a time, and keep going until every new post is covered. ` +
       "Give each recipe exactly as the creator gave it. Don't add, guess, convert, round or fix anything. " +
       'If an amount, step, time or serving size isn\'t given, send "" and never fill it in. ' +
       "Amounts that aren't in source_text are removed. Posts already added are skipped.",
@@ -106,17 +108,27 @@ async function addDrafts(supabase: SupabaseClient, args: Record<string, unknown>
   const waiting = await supabase.rpc("my_draft_count");
   if (waiting.error) throw new Error(waiting.error.message);
   if ((waiting.data as number) + read.drafts.length > MAX_DRAFTS) {
-    return say(`Nothing was added. Too many recipes are waiting for review. Ask the person to save or discard some first: ${origin}/add`, true);
+    return say(`Nothing was added. Too many recipes are waiting to be saved. Ask the person to save or discard some first: ${origin}/add`, true);
   }
 
   const { added, skipped } = await saveMuseDrafts(supabase, read.drafts);
+  // If saving fails, the recipes aren't lost: they wait on the Add page.
+  const saved = added.length ? await saveMuseImports(supabase) : null;
+  const unsaved = !added.length ? 0 : saved ? saved.waiting : added.length;
+  const reason =
+    saved?.why === "no_family" ? "The person needs to start or join a family first"
+    : saved?.why === "choose_family" ? `The person is in more than one family and needs to choose which one gets Muse's recipes: ${origin}/connect. The recipes already sent can be saved`
+    : saved?.why === "daily_limit" ? "Today's limit of 300 new recipes is reached. The rest can be saved"
+    : saved ? "They have no name, and one is needed to save them. The person can add it"
+    : "They couldn't be saved just now. The person can save them";
   const lines = added.map((d) => `- ${d.title ?? "Untitled recipe"}${d.missingNote ? `. ${d.missingNote}` : ""}`);
   return say(
     [
-      added.length ? `Added ${added.length} ${added.length === 1 ? "draft" : "drafts"}:\n${lines.join("\n")}` : "Nothing new to add.",
+      added.length ? `Received ${added.length} ${added.length === 1 ? "recipe" : "recipes"}:\n${lines.join("\n")}` : "Nothing new to add.",
       skipped.length ? `Skipped ${skipped.length} already added.` : "",
       read.empty ? `Left out ${read.empty} with no ingredients or steps.` : "",
-      added.length ? `They aren't saved as recipes yet. The person reviews and saves them here: ${origin}/add` : "",
+      saved?.saved ? `${saved.saved} saved to the family's recipe book: ${origin}` : "",
+      unsaved ? `${unsaved} not saved yet. ${reason} here: ${origin}/add` : "",
     ].filter(Boolean).join("\n\n"),
   );
 }
@@ -128,7 +140,7 @@ function serverFor(supabase: SupabaseClient, origin: string) {
       capabilities: { tools: {} },
       instructions:
         "The Family Kitchen keeps a family's recipes. To save recipes from someone's Instagram posts, first use check_saved_posts, " +
-        "then read only the new posts, then send them with add_recipe_drafts. Copy only what each post says and leave anything missing empty.",
+        "then read only the new posts, then send them with add_recipe_drafts, in batches, until the whole collection is covered. Copy only what each post says and leave anything missing empty.",
     },
   );
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));

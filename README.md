@@ -22,9 +22,9 @@ The AI follows one rule: **it never fills gaps.** If a recipe doesn't give an am
 | Photo, screenshot or PDF | Gemini writes out the words it can read, then copies the recipe from them |
 | Website link | Read from the recipe data most sites publish, with no AI. Other pages fall back to Gemini |
 | YouTube link | Gemini reads the recipe from a public video, up to 20 minutes long |
-| Instagram | Through Muse, Meta's AI: copy a prompt into Muse, then paste its reply |
+| Instagram | Through Muse, Meta's AI: connect it once and it sends recipes itself, or copy a prompt and paste its reply |
 
-Every recipe arrives as a draft. You check it, fix anything you like, and then save it to your family's book. Links to websites and posts are kept as the source, and the same link isn't added twice.
+Every recipe is saved straight to your family's book. Anything the source didn't say is marked, and you can fix it with the Edit button. A recipe with no name waits until you give it one. Links to websites and posts are kept as the source, and the same link isn't added twice.
 
 ### A shared recipe book
 
@@ -58,12 +58,12 @@ Telling an AI not to guess isn't enough, so the app checks its work.
 
 1. **The AI is asked only to copy.** Anything the source doesn't say comes back empty.
 2. **Plain code compares the result with the source.** An ingredient that isn't there is dropped. An amount must appear on the same line as its ingredient, or it's cleared.
-3. **Whatever is missing is listed** on the draft and on the saved recipe.
-4. **A person has the last word.** Nothing reaches the recipe book until someone has reviewed it.
+3. **Whatever is missing is listed** on the recipe.
+4. **A person has the last word.** Recipes save straight to the book with their gaps marked, and whoever added one can edit it at any time.
 
 There are three limits to that check:
 
-- **Photos and PDFs** have no text to compare with, so the result is checked against what Gemini read. The review step matters most here.
+- **Photos and PDFs** have no text to compare with, so the result is checked against what Gemini read.
 - **YouTube videos** have no text either, so each one is read twice, separately. If the two readings disagree on an amount, it's left empty. Anything only one of them caught is marked to check in the video.
 - **Instagram recipes** come with steps in Muse's own words, so they're labelled as Muse's summary. If a recipe is only spoken in the video, it's labelled as unchecked.
 
@@ -79,8 +79,7 @@ There are three limits to that check:
 
 ## What is coming next
 
-1. A direct connection to Muse, so Instagram recipes arrive as drafts without copying and pasting.
-2. A bot check on guest visits and email sign-in.
+1. A bot check on guest visits and email sign-in.
 
 ## Running costs
 

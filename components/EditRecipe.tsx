@@ -32,7 +32,7 @@ export function EditRecipe({ recipe: r }: { recipe: Recipe }) {
   // What's in the boxes, not what would be saved: "abc" typed under Serves is a change too.
   const typed = JSON.stringify([
     form.title, form.servings, form.minutes, form.cuisine, form.collection, form.mealType, description, healthy, complete, form.steps,
-    form.rows.map((x) => [x.key, x.amount, x.name, x.category]),
+    form.rows.map((x) => [x.key, x.amount, x.name, x.category, x.unsure]), form.fields.missing_note,
   ]);
   const [untouched] = useState(typed);
   const changed = typed !== untouched;

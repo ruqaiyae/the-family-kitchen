@@ -83,12 +83,12 @@ export default function Page() {
       <p>
         When you add a recipe from a link, the app opens that page to read the recipe. Most recipe sites publish their
         recipes in a form the app can read directly. For pages that don&apos;t, and for pasted text, photos, screenshots
-        and PDFs, what you add is sent to Google&apos;s Gemini to copy the recipe out. The app keeps only the draft recipe (and, for links, the address), never the text, file or page itself. Photos are made
+        and PDFs, what you add is sent to Google&apos;s Gemini to copy the recipe out. The app keeps only the recipe (and, for links, the address), never the text, file or page itself. Photos are made
         smaller in your browser before they&apos;re sent, which also leaves out where and how they were taken.
       </p>
       <p>
         For a YouTube link, the app sends Gemini the video&apos;s address, and Gemini reads the public video itself. The app
-        keeps the draft recipe and the address, never the video.
+        keeps the recipe and the address, never the video.
       </p>
       <p>
         The app uses Gemini&apos;s free service. Under Google&apos;s terms for it, Google may use what&apos;s sent to improve
@@ -101,9 +101,9 @@ export default function Page() {
         isn&apos;t added twice.
       </p>
       <p>
-        If you <Link href="/connect">connect Muse</Link>, it can add drafts for you to review and check which posts
+        If you <Link href="/connect">connect Muse</Link>, it can add recipes to your family&apos;s recipe book and check which posts
         you&apos;ve already added. It also gets your account&apos;s name and email address as part of signing in. It
-        can&apos;t see your recipes, comments, planner, grocery list or family, and it can&apos;t save, change or delete
+        can&apos;t see your recipes, comments, planner, grocery list or family, and it can&apos;t change or delete
         anything. You can disconnect it at any time.
       </p>
 

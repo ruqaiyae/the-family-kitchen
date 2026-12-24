@@ -1,14 +1,15 @@
 // Turns pasted text, a photo, a screenshot, a PDF or a website link into recipe drafts. Signed-in
 // people only (guests included). A reply from Meta's Muse (Instagram) is read without AI too. Gemini copies the recipes out (or, for most recipe websites, the
 // recipe is read from the data the site publishes, with no AI), our own check clears anything that
-// isn't in the source, and the results are saved as drafts the person reviews before they become
-// recipes. The text, file or page itself is never stored; for links, the address is.
+// isn't in the source, and the results are saved straight into the family's recipe book, with any
+// gaps marked. One with no name waits as a draft until the person names it. The text, file or page itself is never stored; for links, the address is.
 import { extractRecipes, GeminiError, readVideo, type Source } from "@/lib/gemini";
 import { checkRecipe, type CheckedRecipe, type RawRecipe } from "@/lib/importCheck";
 import { checkUrl, fetchPage, PageError } from "@/lib/fetchPage";
 import { readableText, recipesFromStructuredData } from "@/lib/recipePage";
 import { MuseError, readMuseReply } from "@/lib/museImport";
 import { MAX_DRAFTS, saveMuseDrafts } from "@/lib/museSave";
+import { saveImports } from "@/lib/saveImports";
 import { compareReadings, isYouTube, MAX_VIDEO_MINUTES, videoId } from "@/lib/youtube";
 import { createClient } from "@/lib/supabase/server";
 
@@ -150,6 +151,12 @@ async function readInput(request: Request): Promise<Input> {
   return { error: "Send text or a file.", status: 415 };
 }
 
+/** The family the person is adding to. Sent as a header, so it's the same for text and files. */
+function familyOf(request: Request): string | null {
+  const id = request.headers.get("x-family") ?? "";
+  return /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+}
+
 export async function POST(request: Request) {
   // Only from our own pages. Browsers don't send sign-in cookies along with posts from other sites,
   // and this also turns away any request that says it came from somewhere else.
@@ -168,10 +175,10 @@ export async function POST(request: Request) {
   // No room for more drafts? Say so now, before an import is used up.
   const waitingNow = await supabase.rpc("my_draft_count");
   if (!waitingNow.error && (waitingNow.data as number) >= MAX_DRAFTS) {
-    return reply(409, { error: `You have ${MAX_DRAFTS} recipes waiting in To review. Save or discard some first.` });
+    return reply(409, { error: `You have ${MAX_DRAFTS} recipes waiting under Not saved yet. Save or discard some first.` });
   }
 
-  if (input.kind === "muse") return importMuse(supabase, input.muse);
+  if (input.kind === "muse") return importMuse(supabase, input.muse, familyOf(request));
 
   let source: Source | null = "source" in input ? input.source : null;
   let fromPage: { recipes: RawRecipe[]; sourceText: string } | null = null;
@@ -187,7 +194,7 @@ export async function POST(request: Request) {
     ]);
     if (had.error || waiting.error) return reply(500, { error: "Something went wrong on our side. Try again in a moment." });
     if (had.data) return reply(409, { error: "You've already added the recipe from that link." });
-    if (waiting.data?.length) return reply(409, { error: "That recipe is already waiting below, in To review." });
+    if (waiting.data?.length) return reply(409, { error: "That recipe is already waiting below, under Not saved yet." });
 
     label = input.url.hostname.replace(/^www\./i, "").slice(0, 140);
   }
@@ -259,7 +266,7 @@ export async function POST(request: Request) {
     return reply(422, { error: fromPage ? error : error + COUNTED, left });
   }
 
-  const { error } = await supabase.from("recipe_drafts").insert(
+  const { data: drafts, error } = await supabase.from("recipe_drafts").insert(
     checked.map((r) => ({
       source_kind: input.kind,
       source_url: sourceUrl,
@@ -273,19 +280,20 @@ export async function POST(request: Request) {
       incomplete: r.incomplete,
       missing_note: r.missingNote,
     })),
-  );
+  ).select("id");
   if (error) {
-    return reply(500, { error: "We read the recipe but couldn't save the draft. Try again in a moment.", left });
+    return reply(500, { error: "We read the recipe but couldn't save it. Try again in a moment.", left });
   }
-  return reply(200, { added: checked.length, left, noAi: !!fromPage });
+  const saved = await saveImports(supabase, (drafts as { id: string }[]).map((d) => d.id), familyOf(request));
+  return reply(200, { ...saved, left, noAi: !!fromPage });
 }
 
 /**
- * Saves the recipes in a Muse reply as drafts. No AI of ours runs, so it doesn't use up an import.
- * Posts already added (or already waiting in To review) are skipped, so a collection can be
+ * Saves the recipes in a Muse reply. No AI of ours runs, so it doesn't use up an import.
+ * Posts already added (or still waiting to be saved) are skipped, so a collection can be
  * imported again as it grows.
  */
-async function importMuse(supabase: Awaited<ReturnType<typeof createClient>>, text: string) {
+async function importMuse(supabase: Awaited<ReturnType<typeof createClient>>, text: string, familyId: string | null) {
   let read: ReturnType<typeof readMuseReply>;
   try {
     read = readMuseReply(text);
@@ -296,7 +304,7 @@ async function importMuse(supabase: Awaited<ReturnType<typeof createClient>>, te
 
   let saved: Awaited<ReturnType<typeof saveMuseDrafts>>;
   try {
-    saved = await saveMuseDrafts(supabase, read.drafts);
+    saved = await saveMuseDrafts(supabase, read.drafts, true);
   } catch {
     return reply(500, { error: "We read the recipes but couldn't save them. Try again in a moment." });
   }
@@ -304,5 +312,6 @@ async function importMuse(supabase: Awaited<ReturnType<typeof createClient>>, te
   if (!saved.added.length) {
     return reply(409, { error: skipped === 1 ? "You've already added that recipe." : "You've already added all of these recipes." });
   }
-  return reply(200, { added: saved.added.length, skipped, empty: read.empty, noAi: true, muse: true });
+  const result = await saveImports(supabase, saved.ids, familyId);
+  return reply(200, { ...result, skipped, empty: read.empty, noAi: true, muse: true });
 }
