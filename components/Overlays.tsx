@@ -1,6 +1,7 @@
 "use client";
 
 // The three pop-ups from the original site (recipe, meal picker, replace confirmation) and the toast.
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { defaultSlotFor, SLOT_LABEL, slotRecipes } from "@/lib/data";
 import { DOW_NAMES, fmtDayLabel, isoOf, MONTH_NAMES, parseIso } from "@/lib/dates";
@@ -13,6 +14,22 @@ import { CookedBy } from "./CookedBy";
 import { CookedForm } from "./CookedForm";
 import { EditRecipe } from "./EditRecipe";
 import { Photo } from "./Photo";
+
+// Loaded when a recipe opens, so the food list doesn't slow down the other pages.
+const NutritionNote = ({ text }: { text: string }) => (
+  <section className="nutrition">
+    <h3>Nutrition</h3>
+    <p className="muted-note" role="status">{text}</p>
+  </section>
+);
+const NutritionFailed = () => <NutritionNote text="The nutrition estimate didn't load. Check your connection and refresh the page." />;
+const Nutrition = dynamic<{ recipe: Recipe }>(
+  () =>
+    import("./Nutrition")
+      .then((m) => m.Nutrition)
+      .catch(() => NutritionFailed),
+  { loading: () => <NutritionNote text="Working it out…" /> },
+);
 
 export function Overlays() {
   const { overlay, closeOverlays, recipeById } = useApp();
@@ -235,6 +252,7 @@ function RecipeModal({ recipeId }: { recipeId: string }) {
             </ol>
           </div>
         </div>
+        <Nutrition recipe={r} />
         <CookedBy recipe={r} />
         <Comments recipe={r} />
       </div>

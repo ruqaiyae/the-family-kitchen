@@ -52,6 +52,14 @@ Every recipe is saved straight to your family's book. Anything the source didn't
 - Earn badges for cooking milestones, such as 10 dishes, 5 cuisines or a full planned week.
 - See the family scoreboard and the Cook of the month. Only dishes with a photo count.
 
+## Nutrition estimates
+
+Each recipe shows calories, protein, carbs, fat, fibre, sugar and sodium for one serving, always labelled "Estimate". The app works them out with plain arithmetic, not AI, from public domain data by the US Department of Agriculture (FoodData Central, SR Legacy).
+
+- An ingredient with no amount, or one the data doesn't cover, is left out and named.
+- When too much of a recipe can't be counted, there's no estimate, and the page says why.
+- Every match and weight is listed under "How this is worked out".
+
 ## How "never guess" works
 
 Telling an AI not to guess isn't enough, so the app checks its work.
@@ -130,6 +138,7 @@ sh supabase/tests/run-local.sh
 |---|---|
 | `app/` | The pages, and the server routes for importing recipes and cleaning up unused photos |
 | `components/` | The pieces each page is built from, the pop-ups, and the shared app state |
-| `lib/` | The recipe readers, the never-guess check, YouTube videos, dish photos and badges, dates, and the grocery list logic |
+| `lib/` | The recipe readers, the never-guess check, YouTube videos, dish photos and badges, dates, the grocery list logic and the nutrition estimates |
+| `scripts/foods/` | Builds the nutrition food list from USDA data, and tests the estimates |
 | `supabase/` | The database setup, its access rules, and their tests |
 | `images/recipes/` | Photos for the sample family's recipes |
